@@ -120,6 +120,8 @@ export function money(
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
+    // Whole amounts read as ₹500; paise are shown only when there are any.
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
     maximumFractionDigits: 2,
   }).format(amount);
 }

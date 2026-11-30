@@ -11,6 +11,8 @@ import {
   Target,
   Trophy,
   Volleyball,
+  Feather,
+  Swords,
   type LucideIcon,
 } from "lucide-react";
 import type {
@@ -154,6 +156,19 @@ export function eventPhase(
   const closes = at("closes");
   const backendStatus = event.registration?.status?.toLowerCase();
 
+  // The backend decides the stage. Dates are only used for the countdown.
+  if (event.stage) {
+    const phaseByStage: Record<string, Phase> = {
+      registration_not_started: "upcoming",
+      registration_open: "open",
+      registration_closed: "closed",
+      event_running: "live",
+      event_over: "concluded",
+      archived: "concluded",
+    };
+    return { phase: phaseByStage[event.stage] ?? "closed", next };
+  }
+
   if (start !== undefined && end !== undefined && now >= start && now <= end)
     return { phase: "live", next };
   if (end !== undefined && now > end)
@@ -171,6 +186,28 @@ export function eventPhase(
   if (opens !== undefined && now < opens)
     return { phase: "upcoming", next };
   return { phase: "closed", next };
+}
+
+/**
+ * The countdown that belongs to the current stage: opens (before registration),
+ * closes (while open), start (once closed), end (while running). Nothing after
+ * the event. If the date is already past (a stage forced away from the dates),
+ * there is no countdown rather than a misleading one.
+ */
+export function stageCountdown(
+  event: PublicCarnival["event"],
+  now: number,
+): Milestone | undefined {
+  const keyByStage: Record<string, string> = {
+    registration_not_started: "opens",
+    registration_open: "closes",
+    registration_closed: "start",
+    event_running: "end",
+  };
+  const key = event.stage ? keyByStage[event.stage] : undefined;
+  if (!key) return undefined;
+  const milestone = eventMilestones(event).find((item) => item.key === key);
+  return milestone && milestone.at > now ? milestone : undefined;
 }
 
 /** Re-renders on an interval so countdowns stay current without a page refresh. */
@@ -229,6 +266,10 @@ const SPORT_ICONS: Record<string, LucideIcon> = {
   chess: Crown,
   archery: Target,
   tt: Medal,
+  badminton: Feather,
+  volleyball: Volleyball,
+  kabaddi: Swords,
+  trophy: Trophy,
 };
 
 export function sportIcon(icon?: string): LucideIcon {
@@ -248,3 +289,28 @@ export function sportTone(sports: PublicCarnival["sports"], name: string) {
   const index = sports.findIndex((sport) => sport.name === name);
   return TONES[(index < 0 ? 0 : index) % TONES.length];
 }
+
+/* ------------------------------------------------------------------ */
+/* Things an organizer can act on                                      */
+/* ------------------------------------------------------------------ */
+
+/** Used by the overview numbers and as a filter on the registrations list. */
+export const QUICK_FILTERS = ["review", "docs", "due"] as const;
+export type Quick = (typeof QUICK_FILTERS)[number];
+
+/** An active entry the backend reports as still lacking documents. Older backends report nothing. */
+export const missingDocs = (entry: CarnivalRegistration) =>
+  stageOf(entry) !== "closed" &&
+  (entry.raw.evidence as { complete?: boolean } | undefined)?.complete === false;
+
+export const feeDue = (entry: CarnivalRegistration) =>
+  stageOf(entry) !== "closed" && !feeCleared(entry);
+
+export const matchesQuick = (entry: CarnivalRegistration, quick: Quick | "") =>
+  !quick ||
+  (quick === "review"
+    ? stageOf(entry) === "review"
+    : quick === "docs"
+      ? missingDocs(entry)
+      : feeDue(entry));
+

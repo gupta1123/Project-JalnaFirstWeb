@@ -256,7 +256,9 @@ export function AdminAudit() {
                         </TableCell>
                         <TableCell>
                           {textValue(log.registrationId, details.registrationId) ||
-                            eventLabel(textValue(log.event, details.event)) ||
+                            (textValue(log.targetType) === "category"
+                              ? eventLabel(textValue(log.targetId))
+                              : eventLabel(textValue(log.event, details.event)) || textValue(log.targetId)) ||
                             "—"}
                         </TableCell>
                         <TableCell>

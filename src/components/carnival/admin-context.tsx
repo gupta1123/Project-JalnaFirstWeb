@@ -8,8 +8,10 @@ import {
   ClipboardList,
   ExternalLink,
   History,
+  LayoutDashboard,
   MapPin,
   RefreshCw,
+  Settings,
   ShieldCheck,
   SlidersHorizontal,
   Swords,
@@ -31,6 +33,7 @@ import {
   countdownParts,
   eventMilestones,
   eventPhase,
+  stageCountdown,
   stageOf,
   useNow,
   type Phase,
@@ -103,6 +106,11 @@ export function CarnivalAdminLayout({ children }: { children: ReactNode }) {
     {
       href: EVENTS_ROOT,
       label: t("nav.overview"),
+      icon: LayoutDashboard,
+    },
+    {
+      href: `${EVENTS_ROOT}/registrations`,
+      label: t("nav.registrations"),
       icon: ClipboardList,
       count: needsReview || undefined,
     },
@@ -116,7 +124,6 @@ export function CarnivalAdminLayout({ children }: { children: ReactNode }) {
       href: `${EVENTS_ROOT}/draws`,
       label: t("nav.draws"),
       icon: Swords,
-      count: data.data.brackets.length || undefined,
     },
     {
       href: `${EVENTS_ROOT}/policy`,
@@ -124,10 +131,11 @@ export function CarnivalAdminLayout({ children }: { children: ReactNode }) {
       icon: ShieldCheck,
     },
     { href: `${EVENTS_ROOT}/audit`, label: t("nav.activity"), icon: History },
+    { href: `${EVENTS_ROOT}/settings`, label: t("nav.settings"), icon: Settings },
   ];
   const isActive = (href: string) =>
-    href === EVENTS_ROOT
-      ? pathname === href || pathname.startsWith(`${EVENTS_ROOT}/registrations/`)
+    href === `${EVENTS_ROOT}/registrations`
+      ? pathname === href || pathname.startsWith(`${href}/`)
       : pathname === href;
 
   return (
@@ -135,7 +143,11 @@ export function CarnivalAdminLayout({ children }: { children: ReactNode }) {
       value={{ workspace: data.data, publicData: info.data, refresh }}
     >
       <div className="space-y-6">
-        <EventHero event={info.data.event} onRefresh={refresh} />
+        <EventHero
+          event={info.data.event}
+          onRefresh={refresh}
+          showTimeline={pathname === EVENTS_ROOT}
+        />
         <nav
           aria-label={t("nav.aria")}
           className="sticky top-0 z-20 -mx-2 border-b bg-background/85 px-2 backdrop-blur supports-[backdrop-filter]:bg-background/70"
@@ -194,7 +206,7 @@ export function useCarnivalAdmin() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Hero: event identity, live phase, countdown and milestone track     */
+/* Event header: identity, live phase and countdown on one line        */
 /* ------------------------------------------------------------------ */
 
 const PHASE_STYLES: Record<Phase, { dot: string; chip: string }> = {
@@ -223,14 +235,19 @@ const PHASE_STYLES: Record<Phase, { dot: string; chip: string }> = {
 function EventHero({
   event,
   onRefresh,
+  showTimeline,
 }: {
   event: PublicCarnival["event"];
   onRefresh: () => Promise<void>;
+  /** The milestone timeline belongs to the overview; working tabs keep the header short. */
+  showTimeline: boolean;
 }) {
   const now = useNow();
-  const { t, date, content } = useEventsT();
+  const { t, date, content, locale } = useEventsT();
   const [refreshing, setRefreshing] = useState(false);
-  const { phase, next } = eventPhase(event, now);
+  const { phase, next: dateNext } = eventPhase(event, now);
+  // With a backend stage, the countdown follows the stage; without one, the dates decide.
+  const next = event.stage ? stageCountdown(event, now) : dateNext;
   const style = PHASE_STYLES[phase];
   const countdown = next ? countdownParts(next.at - now) : null;
   const venue = [event.venue?.name, event.venue?.city]
@@ -240,23 +257,20 @@ function EventHero({
   const pulsing = phase === "open" || phase === "live";
 
   return (
-    <section className="relative overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-sm">
-      {/* Accent glow follows the user's chosen accent colour. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_90%_at_100%_0%,color-mix(in_oklch,var(--primary)_16%,transparent),transparent_60%)]"
-      />
-      <TrackLanes />
-      <div className="relative grid gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end lg:p-8">
-        <div className="min-w-0 space-y-4">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+    <section className="overflow-hidden rounded-xl border bg-card text-card-foreground">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-3.5">
+        <div className="min-w-0 flex-1 basis-72 space-y-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="text-balance text-lg font-semibold tracking-tight">
+              {content(event.title)}
+            </h1>
             <span
               className={cn(
-                "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 font-medium",
+                "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium",
                 style.chip,
               )}
             >
-              <span className="relative flex size-2">
+              <span className="relative flex size-1.5">
                 {pulsing && (
                   <span
                     className={cn(
@@ -266,19 +280,16 @@ function EventHero({
                   />
                 )}
                 <span
-                  className={cn("relative inline-flex size-2 rounded-full", style.dot)}
+                  className={cn("relative inline-flex size-1.5 rounded-full", style.dot)}
                 />
               </span>
-              {t(`phase.${phase}`)}
+              {event.stage ? t(`stage.${event.stage}`) : t(`phase.${phase}`)}
             </span>
           </div>
-          <h1 className="text-balance text-2xl font-semibold tracking-tight sm:text-3xl">
-            {content(event.title)}
-          </h1>
-          <dl className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
+          <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             {(event.dates?.start || event.dates?.end) && (
               <div className="flex items-center gap-1.5">
-                <CalendarDays className="size-4" />
+                <CalendarDays className="size-3.5" />
                 <dt className="sr-only">{t("hero.dates")}</dt>
                 <dd>
                   {date(event.dates?.start)} – {date(event.dates?.end)}
@@ -287,93 +298,86 @@ function EventHero({
             )}
             {venue && (
               <div className="flex items-center gap-1.5">
-                <MapPin className="size-4" />
+                <MapPin className="size-3.5" />
                 <dt className="sr-only">{t("hero.venue")}</dt>
                 <dd>{venue}</dd>
               </div>
             )}
           </dl>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" asChild>
-              <Link href="/sports-fest">
-                <ExternalLink className="size-4" />
-                {t("hero.publicSite")}
-              </Link>
-            </Button>
-            <Button
-              size="icon"
-              variant="ghost"
-              className="size-8"
-              aria-label={t("hero.refresh")}
-              title={t("hero.refresh")}
-              disabled={refreshing}
-              onClick={async () => {
-                setRefreshing(true);
-                try {
-                  await onRefresh();
-                } finally {
-                  setRefreshing(false);
-                }
-              }}
-            >
-              <RefreshCw
-                className={cn("size-4", refreshing && "animate-spin")}
-              />
-            </Button>
-          </div>
         </div>
 
         {next && countdown && (
-          <div className="rounded-xl border bg-background/70 p-4 backdrop-blur-sm">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          <div
+            className="space-y-0.5"
+            role="timer"
+            aria-label={`${t(`countdown.${next.key}`)} ${t("hero.timer", countdown)}`}
+          >
+            <p className="text-xs text-muted-foreground">
               {t(`countdown.${next.key}`)}
             </p>
-            <div
-              className="mt-3 flex items-end gap-2"
-              role="timer"
-              aria-label={`${t(`countdown.${next.key}`)} ${t("hero.timer", countdown)}`}
-            >
-              <ScoreDigit value={countdown.days} unit={t("unit.days")} wide />
-              <span className="pb-6 text-2xl font-light text-muted-foreground">
-                :
+            <p className="flex items-baseline gap-2.5">
+              <CountdownPart value={countdown.days} unit={t("unit.days")} />
+              <CountdownPart value={countdown.hours} unit={t("unit.hours")} />
+              <CountdownPart value={countdown.minutes} unit={t("unit.minutes")} />
+              <span className="text-xs text-muted-foreground tabular-nums">
+                · {deadline(next, locale)}
               </span>
-              <ScoreDigit value={countdown.hours} unit={t("unit.hours")} />
-              <span className="pb-6 text-2xl font-light text-muted-foreground">
-                :
-              </span>
-              <ScoreDigit value={countdown.minutes} unit={t("unit.minutes")} />
-            </div>
+            </p>
           </div>
         )}
+
+        <div className="flex items-center gap-1">
+          <Button size="sm" variant="outline" asChild>
+            <Link href="/sports-fest">
+              <ExternalLink className="size-4" />
+              {t("hero.publicSite")}
+            </Link>
+          </Button>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="size-8"
+            aria-label={t("hero.refresh")}
+            title={t("hero.refresh")}
+            disabled={refreshing}
+            onClick={async () => {
+              setRefreshing(true);
+              try {
+                await onRefresh();
+              } finally {
+                setRefreshing(false);
+              }
+            }}
+          >
+            <RefreshCw className={cn("size-4", refreshing && "animate-spin")} />
+          </Button>
+        </div>
       </div>
-      <MilestoneTrack event={event} now={now} />
+      {showTimeline && <MilestoneTrack event={event} now={now} />}
     </section>
   );
 }
 
-function ScoreDigit({
-  value,
-  unit,
-  wide,
-}: {
-  value: number;
-  unit: string;
-  wide?: boolean;
-}) {
+/** The moment being counted down to, in IST. Registration deadlines include the time; event days don't need it. */
+function deadline(next: { key: string; at: number }, locale: string) {
+  const timed = next.key === "opens" || next.key === "closes";
+  const text = new Intl.DateTimeFormat(locale, {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "short",
+    ...(timed ? { hour: "numeric", minute: "2-digit" } : {}),
+  }).format(next.at);
+  return timed ? `${text} IST` : text;
+}
+
+function CountdownPart({ value, unit }: { value: number; unit: string }) {
   return (
-    <div className="grid justify-items-center gap-1">
-      <span
-        className={cn(
-          "rounded-lg bg-foreground px-2 py-1.5 text-center font-mono text-3xl font-semibold tabular-nums leading-none text-background shadow-inner sm:text-4xl",
-          wide ? "min-w-[3.5ch]" : "min-w-[2.5ch]",
-        )}
-      >
-        {String(value).padStart(2, "0")}
+    <span className="flex items-baseline gap-1">
+      <span className="text-lg font-semibold tabular-nums leading-none">
+        {value}
       </span>
-      <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-        {unit}
-      </span>
-    </div>
+      <span className="text-xs text-muted-foreground">{unit}</span>
+    </span>
   );
 }
 
@@ -397,7 +401,7 @@ function MilestoneTrack({
     return ((now - from) / (to - from)) * 100;
   };
   return (
-    <div className="relative border-t bg-muted/30 px-6 py-5 lg:px-8">
+    <div className="border-t bg-muted/30 px-5 py-3">
       <ol
         className="grid gap-y-4"
         style={{
@@ -455,30 +459,5 @@ function MilestoneTrack({
         })}
       </ol>
     </div>
-  );
-}
-
-/** Decorative running-track lanes in the hero's corner. */
-function TrackLanes() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 400 240"
-      className="pointer-events-none absolute -right-24 -top-16 hidden h-[22rem] w-[36rem] text-foreground opacity-[0.06] md:block"
-      fill="none"
-    >
-      {[0, 1, 2, 3, 4, 5].map((lane) => (
-        <rect
-          key={lane}
-          x={40 + lane * 18}
-          y={20 + lane * 18}
-          width={320 - lane * 36}
-          height={200 - lane * 36}
-          rx={100 - lane * 18}
-          stroke="currentColor"
-          strokeWidth="2"
-        />
-      ))}
-    </svg>
   );
 }

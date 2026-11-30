@@ -42,7 +42,7 @@ export function RegistrationReview({ id }: { id: string }) {
         description={t("review.notFoundHint")}
       >
         <Button asChild variant="outline">
-          <Link href="/events">{t("review.all")}</Link>
+          <Link href="/events/registrations">{t("review.all")}</Link>
         </Button>
       </Empty>
     );
@@ -79,7 +79,7 @@ export function RegistrationReview({ id }: { id: string }) {
   return (
     <div className="space-y-6">
       <Link
-        href="/events"
+        href="/events/registrations"
         className="text-sm text-muted-foreground underline underline-offset-4"
       >
         {t("review.all")}

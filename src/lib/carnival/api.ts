@@ -4,10 +4,15 @@ import { normalizeRegistration, objectList, record } from "./model";
 import type {
   AdminWorkspace,
   CarnivalMe,
+  CatalogCategory,
+  CatalogSport,
+  EventSchedule,
+  EventStageName,
   JsonRecord,
   PaymentOrder,
   PublicCarnival,
   RegistrationPolicy,
+  TournamentSettings,
 } from "./types";
 
 export const CARNIVAL_ROOT = "/api/carnival/v1";
@@ -76,8 +81,38 @@ export async function getAdminWorkspace(): Promise<AdminWorkspace> {
     brackets: objectList(data.brackets),
     settings: record(data.settings) as Record<string, JsonRecord>,
     categoryRules: objectList(data.categoryRules),
+    eventStage: data.eventStage as AdminWorkspace["eventStage"],
+    tournament: data.tournament as AdminWorkspace["tournament"],
+    catalog: Array.isArray(data.catalog) ? (data.catalog as CatalogSport[]) : undefined,
   };
 }
+
+/** Creates or edits a sport. Archiving hides it and blocks new entries; nothing is deleted. */
+export const saveSport = (sport: Partial<CatalogSport> & { name: string }, reason = "") =>
+  carnivalAction("sportSave", { sport: sport as unknown as JsonRecord, reason });
+
+/** Creates or edits a category. `acknowledgeExisting` confirms a change that could affect existing entries. */
+export const saveCategory = (
+  sport: string,
+  category: Partial<CatalogCategory> & { name: string },
+  options: { reason?: string; acknowledgeExisting?: boolean } = {},
+) =>
+  carnivalAction("categorySave", {
+    sport,
+    category: category as unknown as JsonRecord,
+    reason: options.reason ?? "",
+    acknowledgeExisting: options.acknowledgeExisting === true,
+  });
+
+export const saveTournamentSettings = (tournament: TournamentSettings, reason = "") =>
+  carnivalAction("tournamentSettings", { tournament: tournament as unknown as JsonRecord, reason });
+
+/** Forces a stage, or returns to the dates with "auto". No confirmation or reason needed. */
+export const setEventStage = (stage: EventStageName | "auto") =>
+  carnivalAction("eventStage", { stage });
+
+export const saveEventSchedule = (schedule: EventSchedule) =>
+  carnivalAction("eventSchedule", { schedule: schedule as unknown as JsonRecord });
 
 export const getRegistrationPolicy = () =>
   requestCarnival<RegistrationPolicy>("/registration-policy");

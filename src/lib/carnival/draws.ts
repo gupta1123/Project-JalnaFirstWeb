@@ -10,6 +10,8 @@ export interface DrawMatch {
   score: string;
   scheduledAt: string;
   court: string;
+  /** A first-round place with no opponent: the player goes straight through. */
+  bye: boolean;
 }
 
 export function drawMatches(
@@ -17,6 +19,15 @@ export function drawMatches(
   names: Record<string, string> = {},
 ): DrawMatch[] {
   const rounds = Array.isArray(bracket.rounds) ? bracket.rounds : [];
+  // The draw carries its entrants' names; the public page has nothing else to go on.
+  const known: Record<string, string> = {
+    ...Object.fromEntries(
+      objectList(bracket.entries)
+        .map((item) => [textValue(item.id), textValue(item.name)])
+        .filter(([id, name]) => id && name),
+    ),
+    ...names,
+  };
   const entry = (value: unknown) => {
     const item = record(value);
     const id =
@@ -26,7 +37,7 @@ export function drawMatches(
     return {
       id,
       name:
-        textValue(item.name, item.label, names[id]) || id || "To be decided",
+        textValue(item.name, item.label, known[id]) || id || "To be decided",
     };
   };
   return rounds.flatMap((round, roundIndex) => {
@@ -51,9 +62,11 @@ export function drawMatches(
         scheduledAt: textValue(
           match.scheduledAt,
           match.startsAt,
+          match.time,
           schedule.startsAt,
         ),
         court: textValue(match.court, schedule.court),
+        bye: match.bye === true,
       };
     });
   });

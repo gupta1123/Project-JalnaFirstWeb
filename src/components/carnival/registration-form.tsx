@@ -36,6 +36,7 @@ import type {
   RegistrationDraft,
 } from "@/lib/carnival/types";
 import { Busy, Empty, ErrorPanel, Field, NativeSelect } from "./shared";
+import { registrationClosedCopy } from "@/lib/carnival/stage-copy";
 
 function UploadField({
   label,
@@ -467,17 +468,19 @@ export function CarnivalRegistrationForm({
     );
   if (!info.data || !me.data || !policy.data || !relationships.data || !loaded)
     return <Busy label="Preparing your registration…" />;
-  if (info.data.event.registration?.status !== "open")
+  if (info.data.event.registration?.status !== "open") {
+    const copy = registrationClosedCopy(info.data.event.stage);
     return (
       <Empty
-        title="Registration is not currently open"
-        description={`Registration dates: ${dateLabel(info.data.event.registration?.opensAt)}–${dateLabel(info.data.event.registration?.closesAt)} (IST).`}
+        title={copy.title}
+        description={`${copy.hint ? `${copy.hint} ` : ""}Registration dates: ${dateLabel(info.data.event.registration?.opensAt)}–${dateLabel(info.data.event.registration?.closesAt)} (IST).`}
       >
         <Button asChild variant="outline">
           <Link href="/sports-fest">View event details</Link>
         </Button>
       </Empty>
     );
+  }
   const selectedSport = draft.event.split("|")[0];
   function chooseCategory(event: string) {
     const rule = categories.find((item) => item.event === event);

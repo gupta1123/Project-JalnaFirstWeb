@@ -16,6 +16,11 @@ const actions = new Set([
   "result",
   "publish",
   "clearDraw",
+  "eventStage",
+  "eventSchedule",
+  "sportSave",
+  "categorySave",
+  "tournamentSettings",
 ]);
 const protectedRoots = new Set([
   "me",

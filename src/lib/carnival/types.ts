@@ -14,7 +14,12 @@ export interface CategoryRule {
   rosterMax: number;
   genderRule?: string;
   ageReferenceDate?: string;
+  minAge?: number | null;
   maxAge?: number | null;
+  description?: string;
+  registrationOpensAt?: string | null;
+  registrationClosesAt?: string | null;
+  rulesVersion?: number;
   rulesText?: string;
   rulesStatus?: string;
   capacity?: number;
@@ -24,6 +29,9 @@ export interface CategoryRule {
   substituteMax?: number;
   schoolRequired?: boolean;
   teamRequired?: boolean;
+  format?: CompetitionFormat;
+  /** Sent only when the organizer shows prizes to participants. */
+  prizes?: number[];
   ageProofRequired?: boolean;
 }
 
@@ -50,6 +58,9 @@ export interface PublicCarnival {
       channel?: string;
       status?: string;
     };
+    /** Sent by the backend; the single source of truth for the event stage. */
+    stage?: EventStageName;
+    stageInfo?: { stage: EventStageName; forced: boolean; message: string; archiveAt?: string };
     generalRules?: string[];
     scheduleOutline?: Array<{ date: string; title: string; summary?: string }>;
     assets?: { logo?: string; heroImage?: string };
@@ -118,6 +129,97 @@ export interface AdminWorkspace {
   brackets: JsonRecord[];
   settings: Record<string, JsonRecord>;
   categoryRules: JsonRecord[];
+  eventStage?: EventStageDetails;
+  /** Missing on an older backend. */
+  tournament?: TournamentSettings;
+  /** Sports and categories, including archived ones. Missing on an older backend. */
+  catalog?: CatalogSport[];
+}
+
+export type EntryType = "individual" | "pair" | "team";
+export type GenderRule = "any" | "male" | "female" | "mixed";
+
+export interface CatalogCategory {
+  name: string;
+  archived: boolean;
+  entryType: EntryType;
+  rosterMin: number;
+  rosterMax: number;
+  genderRule: GenderRule;
+  minAge: number | null;
+  maxAge: number | null;
+  baseFee: number;
+  description: string;
+  registrationOpensAt: string | null;
+  registrationClosesAt: string | null;
+  /** Which documents may be added after the entry is submitted, and by when. */
+  evidenceLater?: { photo: boolean; ageProof: boolean; guardianConsent: boolean };
+  evidenceDueAt?: string | null;
+  /** null or missing means "same as the sport". */
+  format?: CompetitionFormat | null;
+  /** Prize amounts by place; missing means the category still uses what its sport held. */
+  prizes?: number[] | null;
+  /** Write-only: what an admin sends to change the two settings above. */
+  evidence?: { later: { photo: boolean; ageProof: boolean; guardianConsent: boolean }; dueAt: string | null };
+}
+
+export type CompetitionFormat = "knockout" | "manual";
+
+/** Starting values for a sport's new categories, plus how many playing areas it has. */
+export interface SportDefaults {
+  entryType: EntryType;
+  rosterMin: number;
+  rosterMax: number;
+  format: CompetitionFormat;
+  playingAreas: number;
+}
+
+/** Event-wide competition settings. */
+export interface TournamentSettings {
+  showPrizes: boolean;
+  dayStart: string;
+  dayEnd: string;
+  breakMinutes: number;
+}
+
+export interface CatalogSport {
+  name: string;
+  defaults?: SportDefaults;
+  icon: string;
+  description: string;
+  archived: boolean;
+  formats: string[];
+  prizes: number[];
+  mixedPrizes: number[] | null;
+  matchDurations: number[];
+  categories: CatalogCategory[];
+}
+
+export const EVENT_STAGES = [
+  "registration_not_started",
+  "registration_open",
+  "registration_closed",
+  "event_running",
+  "event_over",
+  "archived",
+] as const;
+export type EventStageName = (typeof EVENT_STAGES)[number];
+
+export interface EventSchedule {
+  registrationOpensAt: string;
+  registrationClosesAt: string;
+  eventStartDate: string;
+  eventEndDate: string;
+  archiveAfterDays: number;
+}
+
+export interface EventStageDetails {
+  stage: EventStageName;
+  automaticStage: EventStageName;
+  override: EventStageName | null;
+  forced: boolean;
+  schedule: EventSchedule;
+  archiveAt: string;
 }
 
 export interface RegistrationPolicy {

@@ -2,21 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import {
-  ArrowRight,
-  CheckCheck,
   Download,
-  FileClock,
-  Hourglass,
-  Inbox,
   ListFilter,
   Search,
-  Sparkles,
-  Users,
-  Wallet,
   X,
-  type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -30,45 +21,50 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { makeCsv, playerName } from "@/lib/carnival/model";
-import type { CarnivalRegistration, CategoryRule } from "@/lib/carnival/types";
+import type { CarnivalRegistration } from "@/lib/carnival/types";
 import { cn } from "@/lib/utils";
 import { EVENTS_ROOT, useCarnivalAdmin } from "./admin-context";
 import {
-  feeCleared,
+  matchesQuick,
   pendingDocuments,
+  QUICK_FILTERS,
   relativeTime,
   sportIcon,
   sportTone,
   stageMeta,
   stageOf,
-  STAGES,
   useNow,
-  type Stage,
+  type Quick,
 } from "./event-insights";
 import { downloadCsv, Empty, NativeSelect } from "./shared";
 import { useEventsT } from "./i18n";
 
 const PAGE_SIZE = 20;
-const STALE_REVIEW_DAYS = 3;
 
 const entryTitle = (r: CarnivalRegistration) =>
   r.name || r.athletes.map(playerName).join(" & ") || r.id;
 const entryHref = (id: string) =>
   `${EVENTS_ROOT}/registrations/${encodeURIComponent(id)}`;
 
-export function AdminRegistrations() {
+export function AdminRegistrations({
+  show = "",
+  initialSport = "",
+}: {
+  /** Filters carried over from an overview number (`?show=`) or sport (`?sport=`). */
+  show?: string;
+  initialSport?: string;
+}) {
+  const initialQuick: Quick | "" = QUICK_FILTERS.find((item) => item === show) ?? "";
   const { workspace, publicData } = useCarnivalAdmin();
   const router = useRouter();
   const now = useNow(60_000);
-  const { t, status, money, date, locale, number, content, eventLabel } =
+  const { t, status, money, date, locale, content, eventLabel } =
     useEventsT();
   const ago = (value: string) =>
     relativeTime(value, now, locale, t("time.justNow"));
-  const hasDate = (value: string) => !Number.isNaN(Date.parse(value));
-  const listRef = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<Stage | "">("");
+  const [quick, setQuick] = useState<Quick | "">(initialQuick);
   const [search, setSearch] = useState("");
-  const [sport, setSport] = useState("");
+  const [sport, setSport] = useState(initialSport);
   const [category, setCategory] = useState("");
   const [review, setReview] = useState("");
   const [payment, setPayment] = useState("");
@@ -81,46 +77,13 @@ export function AdminRegistrations() {
   const sports = publicData.sports;
   const categories = sports.flatMap((item) => item.categories);
 
-  /* ---------------- Derived numbers ---------------- */
-  const stats = useMemo(() => {
-    const byStage: Record<Stage, CarnivalRegistration[]> = {
-      review: [],
-      payment: [],
-      ready: [],
-      closed: [],
-    };
-    registrations.forEach((r) => byStage[stageOf(r)].push(r));
-    const active = registrations.length - byStage.closed.length;
-    const sum = (list: CarnivalRegistration[]) =>
-      list.reduce((total, r) => total + (Number.isFinite(r.fee) ? r.fee : 0), 0);
-    const docsWaiting = registrations.reduce(
-      (total, r) => (stageOf(r) === "closed" ? total : total + pendingDocuments(r)),
-      0,
-    );
-    const athletes = registrations
-      .filter((r) => stageOf(r) !== "closed")
-      .reduce((total, r) => total + r.athletes.length, 0);
-    return {
-      byStage,
-      active,
-      athletes,
-      docsWaiting,
-      collected: sum(registrations.filter((r) => r.paymentStatus === "paid")),
-      outstanding: sum(
-        registrations.filter(
-          (r) => stageOf(r) !== "closed" && !feeCleared(r),
-        ),
-      ),
-    };
-  }, [registrations]);
-
   /* ---------------- Filtering ---------------- */
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     return registrations
       .filter(
         (entry) =>
-          (!view || stageOf(entry) === view) &&
+          matchesQuick(entry, quick) &&
           (!query ||
             [
               entry.id,
@@ -143,7 +106,7 @@ export function AdminRegistrations() {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [
     registrations,
-    view,
+    quick,
     search,
     sport,
     category,
@@ -196,8 +159,8 @@ export function AdminRegistrations() {
     },
   ];
   const activeChips: Array<{ label: string; clear: () => void }> = [
-    ...(view
-      ? [{ label: t(`stage.${view}`), clear: () => withReset(setView)("") }]
+    ...(quick
+      ? [{ label: t(`overview.${quick}`), clear: () => withReset(setQuick)("") }]
       : []),
     ...(sport
       ? [
@@ -230,25 +193,13 @@ export function AdminRegistrations() {
       : []),
   ];
   const clearAll = () => {
-    setView("");
+    setQuick("");
     setSearch("");
     setSport("");
     setCategory("");
     advanced.forEach((f) => f.setter(""));
     setPage(1);
   };
-  const focusCategory = (event: string) => {
-    setView("");
-    setSport(event.split("|")[0]);
-    setCategory(event);
-    setPage(1);
-    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
-  const focusStage = (stage: Stage | "") => {
-    setView(stage);
-    setPage(1);
-  };
-
   /* ---------------- Exports (respect current filters) ---------------- */
   function exportEntries(finance: boolean) {
     const rows: unknown[][] = finance
@@ -303,260 +254,10 @@ export function AdminRegistrations() {
     );
   }
 
-  /* ---------------- Attention queue ---------------- */
-  const oldestPending = [...stats.byStage.review].sort((a, b) =>
-    a.createdAt.localeCompare(b.createdAt),
-  )[0];
-  const staleCount = stats.byStage.review.filter((r) => {
-    const t = Date.parse(r.createdAt);
-    return !Number.isNaN(t) && now - t > STALE_REVIEW_DAYS * 86_400_000;
-  }).length;
-  const capacityOf = (c: CategoryRule) => {
-    const value = workspace.settings[c.event]?.capacity ?? c.capacity;
-    return typeof value === "number" && value > 0 ? value : null;
-  };
-  const activeIn = (event: string) =>
-    registrations.filter((r) => r.event === event && stageOf(r) !== "closed")
-      .length;
-  const nearlyFull = categories.filter((c) => {
-    const cap = capacityOf(c);
-    return cap !== null && activeIn(c.event) / cap >= 0.8;
-  });
-  const rulesPending = categories.filter(
-    (c) => c.enabled && !c.rulesApproved,
-  );
-
-  const attention: Array<{
-    icon: LucideIcon;
-    tone: string;
-    title: string;
-    detail?: string;
-    action: ReactNode;
-  }> = [];
-  if (stats.docsWaiting)
-    attention.push({
-      icon: FileClock,
-      tone: "text-status-warn bg-status-warn/10",
-      title: t("attention.docs", { count: stats.docsWaiting }),
-      action: (
-        <AttentionButton onClick={() => focusStage("review")}>
-          {t("action.review")}
-        </AttentionButton>
-      ),
-    });
-  if (oldestPending)
-    attention.push({
-      icon: Hourglass,
-      tone: staleCount
-        ? "text-destructive bg-destructive/10"
-        : "text-status-info bg-status-info/10",
-      title: staleCount
-        ? t("attention.stale", { count: staleCount, days: STALE_REVIEW_DAYS })
-        : t("attention.oldest"),
-      detail: [
-        entryTitle(oldestPending),
-        hasDate(oldestPending.createdAt) ? ago(oldestPending.createdAt) : "",
-      ]
-        .filter(Boolean)
-        .join(" · "),
-      action: (
-        <AttentionButton href={entryHref(oldestPending.id)}>
-          {t("action.open")}
-        </AttentionButton>
-      ),
-    });
-  if (stats.byStage.payment.length)
-    attention.push({
-      icon: Wallet,
-      tone: "text-status-info bg-status-info/10",
-      title: t("attention.unpaid", { count: stats.byStage.payment.length }),
-      detail: t("stat.due", { amount: money(stats.outstanding) }),
-      action: (
-        <AttentionButton onClick={() => focusStage("payment")}>
-          {t("action.view")}
-        </AttentionButton>
-      ),
-    });
-  if (nearlyFull.length)
-    attention.push({
-      icon: Users,
-      tone: "text-status-warn bg-status-warn/10",
-      title: t("attention.nearFull", { count: nearlyFull.length }),
-      detail: nearlyFull
-        .slice(0, 3)
-        .map((c) => eventLabel(c.event))
-        .join(", "),
-      action: (
-        <AttentionButton href={`${EVENTS_ROOT}/categories`}>
-          {t("action.adjust")}
-        </AttentionButton>
-      ),
-    });
-  if (rulesPending.length)
-    attention.push({
-      icon: Sparkles,
-      tone: "text-muted-foreground bg-muted",
-      title: t("attention.rules", { count: rulesPending.length }),
-      action: (
-        <AttentionButton href={`${EVENTS_ROOT}/categories`}>
-          {t("action.approve")}
-        </AttentionButton>
-      ),
-    });
-
-  const readyShare = stats.active
-    ? Math.round((stats.byStage.ready.length / stats.active) * 100)
-    : 0;
-
   return (
-    <div className="space-y-6">
-      {/* ---------- Headline numbers ---------- */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile
-          icon={Inbox}
-          label={t("stat.active")}
-          value={number(stats.active)}
-          detail={t("common.athletes", { count: stats.athletes })}
-        />
-        <StatTile
-          icon={FileClock}
-          label={t("stat.review")}
-          value={number(stats.byStage.review.length)}
-          detail={t("stat.docs", { count: stats.docsWaiting })}
-          accent="text-status-warn"
-        />
-        <StatTile
-          icon={Wallet}
-          label={t("stat.collected")}
-          value={money(stats.collected)}
-          detail={t("stat.due", { amount: money(stats.outstanding) })}
-        />
-        <StatTile
-          icon={CheckCheck}
-          label={t("stat.ready")}
-          value={number(stats.byStage.ready.length)}
-          accent="text-status-ok"
-          progress={readyShare}
-        />
-      </div>
-
-      {/* ---------- Pipeline + attention ---------- */}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Card className="gap-0 py-0">
-          <CardContent className="space-y-5 p-5">
-            <div className="flex items-start justify-between gap-3">
-              <h2 className="font-semibold">{t("pipeline.title")}</h2>
-              {view && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => focusStage("")}
-                >
-                  {t("pipeline.showAll")}
-                </Button>
-              )}
-            </div>
-            <div
-              className="flex h-3 w-full overflow-hidden rounded-full bg-muted"
-              role="img"
-              aria-label={STAGES.map(
-                (s) => `${t(`stage.${s.key}`)}: ${stats.byStage[s.key].length}`,
-              ).join(", ")}
-            >
-              {registrations.length > 0 &&
-                STAGES.map((s) => {
-                  const count = stats.byStage[s.key].length;
-                  if (!count) return null;
-                  return (
-                    <div
-                      key={s.key}
-                      className={cn(
-                        "h-full border-r-2 border-card transition-[width,opacity] duration-500 last:border-r-0",
-                        s.tone,
-                        view && view !== s.key && "opacity-30",
-                      )}
-                      style={{
-                        width: `${(count / registrations.length) * 100}%`,
-                      }}
-                    />
-                  );
-                })}
-            </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {STAGES.map((s) => {
-                const count = stats.byStage[s.key].length;
-                const selected = view === s.key;
-                return (
-                  <button
-                    key={s.key}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => focusStage(selected ? "" : s.key)}
-                    className={cn(
-                      "group rounded-xl border p-3 text-left outline-none transition-all focus-visible:ring-[3px] focus-visible:ring-ring/50",
-                      selected
-                        ? "border-primary bg-primary/5 shadow-sm"
-                        : "hover:border-foreground/20 hover:bg-muted/50",
-                    )}
-                  >
-                    <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                      <span className={cn("size-2 rounded-full", s.dot)} />
-                      {t(`stage.${s.key}`)}
-                    </span>
-                    <span className="mt-1 block text-2xl font-semibold tabular-nums">
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="gap-0 py-0">
-          <CardContent className="p-5">
-            <h2 className="font-semibold">{t("attention.title")}</h2>
-            {attention.length ? (
-              <ul className="mt-3 divide-y">
-                {attention.map((item) => (
-                  <li
-                    key={item.title}
-                    className="flex items-center gap-3 py-3 first:pt-1 last:pb-0"
-                  >
-                    <span
-                      className={cn(
-                        "grid size-9 shrink-0 place-items-center rounded-lg",
-                        item.tone,
-                      )}
-                    >
-                      <item.icon className="size-4" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium">{item.title}</p>
-                      {item.detail && (
-                        <p className="truncate text-xs text-muted-foreground">
-                          {item.detail}
-                        </p>
-                      )}
-                    </div>
-                    {item.action}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="mt-6 grid justify-items-center gap-2 pb-4 text-center">
-                <span className="grid size-10 place-items-center rounded-full bg-status-ok/10 text-status-ok">
-                  <CheckCheck className="size-5" />
-                </span>
-                <p className="text-sm font-medium">{t("attention.clear")}</p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
+    <div className="space-y-4">
       {/* ---------- Registrations ---------- */}
-      <Card className="scroll-mt-16 gap-0 py-0" ref={listRef}>
+      <Card className="gap-0 py-0">
         <CardContent className="space-y-4 p-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <h2 className="text-lg font-semibold">
@@ -840,71 +541,6 @@ export function AdminRegistrations() {
         </CardContent>
       </Card>
 
-      {/* ---------- Sport board ---------- */}
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <h2 className="text-lg font-semibold">{t("sports.title")}</h2>
-          <Button variant="ghost" size="sm" asChild>
-            <Link href={`${EVENTS_ROOT}/categories`}>
-              {t("sports.manage")}
-              <ArrowRight className="size-4" />
-            </Link>
-          </Button>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {sports.map((s) => {
-            const Icon = sportIcon(s.icon);
-            const tone = sportTone(sports, s.name);
-            const sportEntries = registrations.filter(
-              (r) => r.event.split("|")[0] === s.name && stageOf(r) !== "closed",
-            ).length;
-            return (
-              <Card key={s.name} className="gap-0 overflow-hidden py-0">
-                <div
-                  className="h-1"
-                  style={{ background: tone }}
-                  aria-hidden="true"
-                />
-                <CardContent className="space-y-3 p-4">
-                  <div className="flex items-center gap-3">
-                    <span
-                      className="grid size-9 place-items-center rounded-lg"
-                      style={{
-                        background: `color-mix(in oklch, ${tone} 15%, transparent)`,
-                        color: tone,
-                      }}
-                    >
-                      <Icon className="size-4" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">
-                        {content(s.name)}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {t("sports.active", { count: sportEntries })}
-                      </p>
-                    </div>
-                  </div>
-                  <ul className="space-y-1">
-                    {s.categories.map((c) => (
-                      <CategoryRow
-                        key={c.event}
-                        category={c}
-                        entries={registrations.filter((r) => r.event === c.event)}
-                        capacity={capacityOf(c)}
-                        fee={Number(workspace.settings[c.event]?.fee ?? c.fee)}
-                        closed={workspace.settings[c.event]?.closed === true}
-                        selected={category === c.event}
-                        onSelect={() => focusCategory(c.event)}
-                      />
-                    ))}
-                  </ul>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      </section>
     </div>
   );
 }
@@ -912,73 +548,6 @@ export function AdminRegistrations() {
 /* ------------------------------------------------------------------ */
 /* Pieces                                                              */
 /* ------------------------------------------------------------------ */
-
-function StatTile({
-  icon: Icon,
-  label,
-  value,
-  detail,
-  accent,
-  progress,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: string;
-  detail?: string;
-  accent?: string;
-  progress?: number;
-}) {
-  return (
-    <Card className="gap-0 py-0">
-      <CardContent className="flex h-full flex-col gap-1 p-4">
-        <div className="flex items-center justify-between text-muted-foreground">
-          <span className="text-xs font-medium">{label}</span>
-          <Icon className={cn("size-4", accent)} />
-        </div>
-        <p className="truncate text-2xl font-semibold tabular-nums sm:text-3xl">
-          {value}
-        </p>
-        {detail && (
-          <p className="truncate text-xs text-muted-foreground">{detail}</p>
-        )}
-        {progress !== undefined && (
-          <div className="mt-auto pt-2">
-            <div className="h-1 overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full rounded-full bg-status-ok transition-[width] duration-700"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-function AttentionButton({
-  children,
-  href,
-  onClick,
-}: {
-  children: ReactNode;
-  href?: string;
-  onClick?: () => void;
-}) {
-  return href ? (
-    <Button size="sm" variant="ghost" className="shrink-0" asChild>
-      <Link href={href}>
-        {children}
-        <ArrowRight className="size-3.5" />
-      </Link>
-    </Button>
-  ) : (
-    <Button size="sm" variant="ghost" className="shrink-0" onClick={onClick}>
-      {children}
-      <ArrowRight className="size-3.5" />
-    </Button>
-  );
-}
 
 function SportBadge({ event }: { event: string }) {
   const { publicData } = useCarnivalAdmin();
@@ -1031,76 +600,5 @@ function StageCell({ entry }: { entry: CarnivalRegistration }) {
         </span>
       )}
     </div>
-  );
-}
-
-function CategoryRow({
-  category,
-  entries,
-  capacity,
-  fee,
-  closed,
-  selected,
-  onSelect,
-}: {
-  category: CategoryRule;
-  entries: CarnivalRegistration[];
-  capacity: number | null;
-  fee: number;
-  closed: boolean;
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  const { t, money, status: statusText, content } = useEventsT();
-  const active = entries.filter((r) => stageOf(r) !== "closed");
-  const fill = capacity ? Math.min(100, (active.length / capacity) * 100) : 0;
-  const status = !category.enabled
-    ? { label: t("cat.disabled"), className: "text-muted-foreground" }
-    : !category.rulesApproved
-      ? { label: t("cat.rulesPending"), className: "text-status-warn" }
-      : closed || !category.registrationOpen
-        ? { label: t("cat.closed"), className: "text-muted-foreground" }
-        : { label: t("cat.open"), className: "text-status-ok" };
-  const barTone =
-    fill >= 100 ? "bg-destructive" : fill >= 80 ? "bg-status-warn" : "bg-primary";
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={onSelect}
-        aria-pressed={selected}
-        className={cn(
-          "w-full rounded-lg px-2 py-2 text-left outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50",
-          selected ? "bg-primary/5 ring-1 ring-primary/40" : "hover:bg-muted/60",
-        )}
-      >
-        <div className="flex items-baseline justify-between gap-2 text-sm">
-          <span className="truncate">{content(category.name)}</span>
-          <span className="shrink-0 tabular-nums text-muted-foreground">
-            {active.length}
-            {capacity ? ` / ${capacity}` : ""}
-          </span>
-        </div>
-        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
-          {capacity ? (
-            <div
-              className={cn("h-full rounded-full transition-[width] duration-700", barTone)}
-              style={{ width: `${fill}%` }}
-            />
-          ) : (
-            <div className="h-full w-full bg-[repeating-linear-gradient(90deg,var(--border)_0_4px,transparent_4px_8px)]" />
-          )}
-        </div>
-        <div className="mt-1 flex items-center justify-between gap-2 text-[11px]">
-          <span className={cn("font-medium", status.className)}>
-            {status.label}
-          </span>
-          <span className="text-muted-foreground">
-            {money(fee)}
-            {category.feeUnit ? `/${statusText(category.feeUnit)}` : ""}
-          </span>
-        </div>
-      </button>
-    </li>
   );
 }

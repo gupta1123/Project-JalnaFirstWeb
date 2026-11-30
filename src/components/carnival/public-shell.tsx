@@ -11,7 +11,13 @@ import { AppearanceControls } from "@/components/AppearanceControls";
 import { useLanguage } from "@/components/LanguageProvider";
 import { carnivalSWRConfig, getCarnivalMe } from "@/lib/carnival/api";
 
-export function CarnivalPublicShell({ children }: { children: ReactNode }) {
+export function CarnivalPublicShell({
+  children,
+  embedded = false,
+}: {
+  children: ReactNode;
+  embedded?: boolean;
+}) {
   const pathname = usePathname();
   const { lang } = useLanguage();
   const [signedIn, setSignedIn] = useState(false);
@@ -21,6 +27,27 @@ export function CarnivalPublicShell({ children }: { children: ReactNode }) {
     getCarnivalMe,
     carnivalSWRConfig,
   );
+  if (embedded) {
+    const tabs = [
+      { href: "/sports-fest", label: "Explore sports", active: pathname === "/sports-fest" },
+      { href: "/sports-fest/draws", label: "Fixtures & results", active: pathname === "/sports-fest/draws" },
+      { href: "/sports-fest/my-registrations", label: "My registrations", active: pathname.startsWith("/sports-fest/my-registrations") },
+    ];
+    return (
+      <div className="space-y-6">
+        <nav aria-label="Sports Fest" className="flex flex-wrap items-center gap-1 border-b pb-3">
+          {tabs.map((tab) => (
+            <Button key={tab.href} variant={tab.active ? "secondary" : "ghost"} size="sm" asChild>
+              <Link href={tab.href} aria-current={tab.active ? "page" : undefined}>
+                {tab.label}
+              </Link>
+            </Button>
+          ))}
+        </nav>
+        {children}
+      </div>
+    );
+  }
   return (
     <div className="min-h-screen bg-background">
       <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur">

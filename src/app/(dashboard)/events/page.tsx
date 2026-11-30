@@ -1,4 +1,10 @@
-import { AdminRegistrations } from "@/components/carnival/admin-registrations";
+import { AdminOverview } from "@/components/carnival/admin-overview";
+import { EventStageBar } from "@/components/carnival/event-stages-card";
 export default function SportsFestAdminPage() {
-  return <AdminRegistrations />;
+  return (
+    <div className="space-y-4">
+      <EventStageBar />
+      <AdminOverview />
+    </div>
+  );
 }

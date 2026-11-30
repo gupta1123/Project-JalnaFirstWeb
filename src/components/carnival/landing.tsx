@@ -15,6 +15,7 @@ import {
 import { carnivalSWRConfig, getPublicCarnival } from "@/lib/carnival/api";
 import { categoryAvailable, dateLabel, money } from "@/lib/carnival/model";
 import { Busy, Empty, ErrorPanel, StateBadge } from "./shared";
+import { PARTICIPANT_STAGE_LABEL } from "@/lib/carnival/stage-copy";
 
 export function CarnivalLanding() {
   const info = useSWR("carnival-public", getPublicCarnival, carnivalSWRConfig);
@@ -23,10 +24,23 @@ export function CarnivalLanding() {
     return <ErrorPanel error={info.error} retry={() => info.mutate()} />;
   if (!info.data) return <Busy />;
   const { event, sports } = info.data;
+  // Archived only hides content; nothing is deleted.
+  if (event.stage === "archived")
+    return (
+      <Empty
+        title="Jalna Sports Fest 2027 has ended"
+        description="Thank you to everyone who took part. See you next season."
+      />
+    );
   const shown = sports.filter(
     (sport) => !selectedSport || sport.name === selectedSport,
   );
   const open = event.registration?.status === "open";
+  const stage = event.stage;
+  const afterRegistration = stage === "event_running" || stage === "event_over";
+  const stageLabel = stage
+    ? PARTICIPANT_STAGE_LABEL[stage]
+    : (event.registration?.status ?? "Status unavailable");
   return (
     <div className="space-y-6">
       <Card className="overflow-hidden">
@@ -65,8 +79,20 @@ export function CarnivalLanding() {
           </div>
           <div className="flex flex-wrap gap-2">
             <Button asChild>
-              <Link href={open ? "/sports-fest/register" : "#sports"}>
-                {open ? "Register for a sport" : "Explore sports & rules"}
+              <Link
+                href={
+                  open
+                    ? "/sports-fest/register"
+                    : afterRegistration
+                      ? "/sports-fest/draws"
+                      : "#sports"
+                }
+              >
+                {open
+                  ? "Register for a sport"
+                  : afterRegistration
+                    ? "Fixtures & results"
+                    : "Explore sports & rules"}
               </Link>
             </Button>
             <Button variant="outline" asChild>
@@ -78,7 +104,7 @@ export function CarnivalLanding() {
           <p className="text-xs text-muted-foreground">
             Registration: {dateLabel(event.registration?.opensAt)}–
             {dateLabel(event.registration?.closesAt)} · IST ·{" "}
-            {event.registration?.status ?? "Status unavailable"}
+            {stageLabel}
           </p>
         </CardContent>
       </Card>
