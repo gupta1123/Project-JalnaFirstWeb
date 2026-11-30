@@ -44,3 +44,6 @@ node_modules
 .env*
 .DS_Store
 
+
+# Isolated build and integration-test output
+/.next-*/

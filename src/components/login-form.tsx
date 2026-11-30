@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { z } from "zod";
+import { mutate as clearCachedData } from "swr";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -95,9 +96,12 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
       const res = await login({ email, password });
       // For now, keep the token approach until backend supports httpOnly cookies
       setAuthToken(res.token);
+      // Do not show another account’s cached registrations after sign-in.
+      await clearCachedData(() => true, undefined, { revalidate: false });
       toast.success(tr(lang, "login.toast.success"));
       setErrorMessage(null);
-      const next = search.get("next") ?? "/dashboard";
+      const requestedNext = search.get("next");
+      const next = requestedNext?.startsWith("/") && !requestedNext.startsWith("//") && !requestedNext.includes("\\") ? requestedNext : "/dashboard";
       router.replace(next);
     } catch (err: unknown) {
       const anyErr = err as { response?: { status?: number; data?: unknown } };

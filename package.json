@@ -6,7 +6,8 @@
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test:carnival": "node --test tests/carnival-*.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.1",

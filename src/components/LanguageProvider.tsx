@@ -40,6 +40,11 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Current language without requiring a provider (falls back to English). */
+export function useLang(): Lang {
+  return useContext(LanguageContext)?.lang ?? "en";
+}
+
 export function useLanguage() {
   const ctx = useContext(LanguageContext);
   if (!ctx) {

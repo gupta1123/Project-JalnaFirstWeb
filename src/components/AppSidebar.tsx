@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { LayoutDashboard, Users, FileWarning, Megaphone, UsersRound, Ticket, UserCheck, Tags, BarChart3 } from "lucide-react";
+import { LayoutDashboard, Users, FileWarning, Megaphone, UsersRound, Ticket, UserCheck, Tags, BarChart3, Trophy } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import useSWR from "swr";
@@ -33,6 +33,7 @@ const getNavigationData = (userRole: string, isTeamLead: boolean = false) => {
     },
     navMain: [
       { titleKey: "sidebar.nav.dashboard", url: "/dashboard", icon: LayoutDashboard },
+      { titleKey: "sidebar.nav.sportsFest", url: "/sports-fest", icon: Trophy },
       ...(isAdmin ? [{ titleKey: "sidebar.nav.users", url: "/users", icon: Users }] : []),
       ...(isAdmin ? [{ titleKey: "sidebar.nav.staff", url: "/staff", icon: UsersRound }] : []),
     ],

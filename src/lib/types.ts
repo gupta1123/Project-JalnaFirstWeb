@@ -13,7 +13,7 @@ export type User = {
   lastName: string;
   email: string;
   phoneNumber?: string;
-  role: "user" | "admin" | "superadmin" | "staff";
+  role: "user" | "admin" | "superadmin" | "staff" | "owner";
   profilePhoto?: string | null;
   profilePhotoUrl?: string | null;
   isEmailVerified: boolean;
@@ -209,7 +209,7 @@ export type Ticket = {
     firstName: string;
     lastName: string;
     email: string;
-    role: "user" | "admin" | "superadmin" | "staff";
+    role: "user" | "admin" | "superadmin" | "staff" | "owner";
     isLeader?: boolean;
   } | User | null;
   changeHistory?: Array<{

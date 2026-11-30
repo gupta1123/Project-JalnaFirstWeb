@@ -15,6 +15,10 @@ export function middleware(request: NextRequest) {
     pathname.startsWith("/icons") ||
     pathname.startsWith("/images") ||
     pathname.startsWith("/api/health") ||
+    pathname === "/api/carnival/v1" ||
+    pathname.startsWith("/api/carnival/v1/") ||
+    pathname === "/sports-fest" ||
+    pathname === "/sports-fest/draws" ||
     pathname === "/login"
   ) {
     return NextResponse.next();

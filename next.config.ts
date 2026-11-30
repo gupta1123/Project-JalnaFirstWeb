@@ -2,11 +2,18 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "res.cloudinary.com" },
       { protocol: "https", hostname: "images.unsplash.com" },
     ],
+  },
+  async redirects() {
+    return [
+      { source: "/sports-fest-admin", destination: "/events", permanent: false },
+      { source: "/sports-fest-admin/:path*", destination: "/events/:path*", permanent: false },
+    ];
   },
   async headers() {
     return [

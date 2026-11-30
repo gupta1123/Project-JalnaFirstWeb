@@ -31,7 +31,7 @@ export function UserMenu() {
 
   const roleKey = (() => {
     const role = data?.role;
-    if (role === "admin" || role === "superadmin") return "sidebar.userMenu.role.admin";
+    if (role === "admin" || role === "superadmin" || role === "owner") return "sidebar.userMenu.role.admin";
     if (isTeamLead) return "sidebar.userMenu.role.teamLead";
     if (role === "staff") return "sidebar.userMenu.role.staff";
     return "sidebar.userMenu.role.user";
