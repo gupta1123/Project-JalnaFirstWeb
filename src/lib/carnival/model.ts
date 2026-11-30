@@ -39,12 +39,32 @@ function documentReview(
   };
 }
 
+/**
+ * The review of one document. The server keeps its status and reason as flat fields on the athlete.
+ * Without a file there is nothing to review, so only "not required" is worth keeping.
+ */
+function athleteDocumentReview(
+  nested: unknown,
+  key: string,
+  status: unknown,
+  reason: unknown,
+): DocumentReview {
+  const review = documentReview(nested, status);
+  return {
+    ...review,
+    status: key || review.status === "not_required" ? review.status : "",
+    reason: key ? review.reason || textValue(reason) : "",
+  };
+}
+
 export function normalizeAthlete(value: unknown): Athlete {
   const source = record(value);
   const item = { ...record(source.details), ...source };
   const reviews = record(item.documentReviews);
   const proof = record(item.ageProof);
   const consent = record(item.guardianConsentDocument);
+  const ageProofKey = textValue(item.ageProofKey, proof.key);
+  const guardianConsentKey = textValue(item.guardianConsentKey, consent.key);
   return {
     ...item,
     athleteId: textValue(item.athleteId, item.id, item._id),
@@ -54,15 +74,28 @@ export function normalizeAthlete(value: unknown): Athlete {
     dob: textValue(item.dob, item.dateOfBirth),
     gender: textValue(item.gender),
     photo: textValue(item.photo, item.photoKey, item.photoUrl),
-    ageProofKey: textValue(item.ageProofKey, proof.key),
-    guardianConsentKey: textValue(item.guardianConsentKey, consent.key),
-    ageProofReview: documentReview(
-      item.ageProofReview ?? reviews.age_proof ?? proof,
-      item.ageProofStatus,
+    team: textValue(item.team, item.clubTeam),
+    captain: item.captain === true || item.isCaptain === true,
+    substitute: item.substitute === true || item.isSubstitute === true,
+    emergencyContact: textValue(
+      item.emergencyContact,
+      item.secondaryContactMobile,
     ),
-    guardianConsentReview: documentReview(
+    guardianConsent:
+      item.guardianConsent === true || item.guardianConsentAffirmed === true,
+    ageProofKey,
+    guardianConsentKey,
+    ageProofReview: athleteDocumentReview(
+      item.ageProofReview ?? reviews.age_proof ?? proof,
+      ageProofKey,
+      item.ageProofReviewStatus ?? item.ageProofStatus,
+      item.ageProofReviewReason,
+    ),
+    guardianConsentReview: athleteDocumentReview(
       item.guardianConsentReview ?? reviews.guardian_consent ?? consent,
-      item.guardianConsentStatus,
+      guardianConsentKey,
+      item.guardianConsentReviewStatus ?? item.guardianConsentStatus,
+      item.guardianConsentReviewReason,
     ),
   };
 }
@@ -200,12 +233,133 @@ export function categoryAvailable(category: CategoryRule): boolean {
   );
 }
 
+export const GUARDIAN_RELATIONSHIPS = [
+  { value: "parent", label: "Parent" },
+  { value: "legal_guardian", label: "Legal guardian" },
+  { value: "other", label: "Other" },
+];
+
+/** A mobile number as the server accepts it: ten digits, without spacing or the India prefix. */
+export function mobileNumber(value: string): string {
+  return value
+    .replace(/[\s()-]/g, "")
+    .replace(/^(\+91|91(?=\d{10}$)|0(?=\d{10}$))/, "");
+}
+
+const validMobile = (value: string) => /^[6-9]\d{9}$/.test(mobileNumber(value));
+
+/** What the server lets anyone correct on a submitted athlete. Date of birth and gender are fixed. */
+export function editableDetails(athlete: Athlete) {
+  return {
+    first: athlete.first,
+    last: athlete.last,
+    mobile: athlete.mobile,
+    school: textValue(athlete.school),
+    team: textValue(athlete.team),
+    captain: athlete.captain === true,
+    substitute: athlete.substitute === true,
+  };
+}
+
+/** Only what was changed, under the server's field names. */
+export function athleteChanges(
+  before: ReturnType<typeof editableDetails>,
+  after: ReturnType<typeof editableDetails>,
+): JsonRecord {
+  const names: Record<string, string> = {
+    team: "clubTeam",
+    captain: "isCaptain",
+    substitute: "isSubstitute",
+  };
+  return Object.fromEntries(
+    Object.entries(after)
+      .filter(([key, value]) => value !== before[key as keyof typeof before])
+      .map(([key, value]) => [
+        names[key] ?? key,
+        key === "mobile" ? mobileNumber(String(value)) : value,
+      ]),
+  );
+}
+
+/** Brings an athlete saved in the browser by an earlier version up to the current choices. */
+export function restorePlayer(saved: Partial<PlayerDraft>): PlayerDraft {
+  const blank = blankPlayer();
+  const player = { ...blank, ...saved, clientId: saved.clientId || blank.clientId };
+  const relationship = player.guardianRelationship
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "_");
+  return {
+    ...player,
+    gender: ["male", "female"].includes(player.gender) ? player.gender : "",
+    guardianRelationship: GUARDIAN_RELATIONSHIPS.some(
+      (option) => option.value === relationship,
+    )
+      ? relationship
+      : "",
+  };
+}
+
+/** Moves a draft to another category, keeping what has already been typed. */
+export function draftForCategory(
+  draft: RegistrationDraft,
+  category: CategoryRule,
+): RegistrationDraft {
+  const count = Math.max(
+    category.rosterMin,
+    Math.min(draft.players.length, category.rosterMax),
+  );
+  return {
+    ...draft,
+    event: category.event,
+    players: Array.from(
+      { length: count },
+      (_, index) =>
+        draft.players[index] ?? {
+          ...blankPlayer(),
+          captain: category.entryType === "team" && index === 0,
+        },
+    ),
+  };
+}
+
+/** One athlete as the register action expects it. The server's field names differ from the form's. */
+export function playerPayload(
+  player: PlayerDraft,
+  category: CategoryRule,
+): JsonRecord {
+  const age = ageOn(player.dob, category.ageReferenceDate ?? "");
+  const team = category.entryType === "team";
+  return {
+    first: player.first.trim(),
+    last: player.last.trim(),
+    mobile: mobileNumber(player.mobile),
+    dob: player.dob,
+    gender: { male: "Male", female: "Female" }[player.gender] ?? "",
+    school: player.school.trim(),
+    clubTeam: player.team.trim(),
+    isCaptain: team && player.captain,
+    isSubstitute: team && player.substitute,
+    photo: player.photo,
+    ageProofKey: player.ageProofKey,
+    ...(age !== null && age < 18
+      ? {
+          guardianName: player.guardianName.trim(),
+          guardianRelationship: player.guardianRelationship,
+          guardianMobile: mobileNumber(player.guardianMobile),
+          secondaryContactMobile: mobileNumber(player.emergencyContact),
+          guardianConsentAffirmed: player.guardianConsent,
+          guardianConsentKey: player.guardianConsentKey,
+        }
+      : {}),
+  };
+}
+
 export function validateDraft(
   draft: RegistrationDraft,
   category: CategoryRule,
 ): string[] {
   const errors: string[] = [];
-  const phone = (value: string) => /^\+?[\d ()-]{10,16}$/.test(value.trim());
   if (draft.event !== category.event || !categoryAvailable(category))
     errors.push("This category is not open for registration.");
   if (!draft.contactRelationship)
@@ -224,7 +378,7 @@ export function validateDraft(
     const prefix = `Athlete ${index + 1}: `;
     if (!player.first.trim() || !player.last.trim())
       errors.push(prefix + "enter first and last names.");
-    if (!phone(player.mobile))
+    if (!validMobile(player.mobile))
       errors.push(prefix + "enter a valid mobile number.");
     const age = ageOn(player.dob, category.ageReferenceDate ?? "");
     if (age === null)
@@ -258,8 +412,8 @@ export function validateDraft(
       if (
         !player.guardianName.trim() ||
         !player.guardianRelationship.trim() ||
-        !phone(player.guardianMobile) ||
-        !phone(player.emergencyContact)
+        !validMobile(player.guardianMobile) ||
+        !validMobile(player.emergencyContact)
       )
         errors.push(
           prefix + "complete guardian and emergency contact details.",

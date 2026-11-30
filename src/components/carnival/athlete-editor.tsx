@@ -19,9 +19,13 @@ import {
   requestCarnival,
   uploadCarnivalFile,
 } from "@/lib/carnival/api";
-import { playerName, textValue } from "@/lib/carnival/model";
-import type { Athlete, JsonRecord } from "@/lib/carnival/types";
-import { Field, NativeSelect } from "./shared";
+import {
+  athleteChanges,
+  editableDetails,
+  playerName,
+} from "@/lib/carnival/model";
+import type { Athlete } from "@/lib/carnival/types";
+import { Field } from "./shared";
 import { useEventsT } from "./i18n";
 
 export function AthleteEditor({
@@ -37,22 +41,12 @@ export function AthleteEditor({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
-  const initial: JsonRecord = {
-    first: athlete.first,
-    last: athlete.last,
-    mobile: athlete.mobile,
-    dob: athlete.dob.slice(0, 10),
-    gender: athlete.gender,
-    school: textValue(athlete.school),
-    team: textValue(athlete.team),
-    captain: athlete.captain === true,
-    substitute: athlete.substitute === true,
-  };
+  const [initial] = useState(() => editableDetails(athlete));
   const [values, setValues] = useState(initial);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const { t, status } = useEventsT();
+  const { t, status, date } = useEventsT();
   return (
     <Dialog
       open
@@ -72,11 +66,7 @@ export function AthleteEditor({
           onSubmit={async (event) => {
             event.preventDefault();
             if (busy) return;
-            const changes = Object.fromEntries(
-              Object.entries(values).filter(
-                ([key, value]) => value !== initial[key],
-              ),
-            );
+            const changes = athleteChanges(initial, values);
             if (!Object.keys(changes).length) {
               setError(t("editor.noChange"));
               return;
@@ -112,43 +102,35 @@ export function AthleteEditor({
         >
           <fieldset disabled={busy} className="grid gap-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              {[
-                { key: "first", type: "text" },
-                { key: "last", type: "text" },
-                { key: "mobile", type: "tel" },
-                { key: "dob", type: "date" },
-                { key: "school", type: "text" },
-                { key: "team", type: "text" },
-              ].map((field) => (
+              {(
+                [
+                  { key: "first", type: "text" },
+                  { key: "last", type: "text" },
+                  { key: "mobile", type: "tel" },
+                  { key: "school", type: "text" },
+                  { key: "team", type: "text" },
+                ] as const
+              ).map((field) => (
                 <Field key={field.key} label={t(`field.${field.key}`)}>
                   <Input
                     type={field.type}
-                    required={["first", "last", "mobile", "dob"].includes(
-                      field.key,
-                    )}
-                    value={String(values[field.key] ?? "")}
+                    required={["first", "last", "mobile"].includes(field.key)}
+                    value={values[field.key]}
                     onChange={(e) =>
                       setValues({ ...values, [field.key]: e.target.value })
                     }
                   />
                 </Field>
               ))}
-              <Field label={t("field.gender")}>
-                <NativeSelect
-                  label={t("field.gender")}
-                  value={String(values.gender)}
-                  onChange={(gender) => setValues({ ...values, gender })}
-                >
-                  {["male", "female", "other"].map((value) => (
-                    <option key={value} value={value}>
-                      {status(value)}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
             </div>
+            <p className="text-sm text-muted-foreground">
+              {t("editor.fixed", {
+                dob: date(athlete.dob.slice(0, 10)),
+                gender: status(athlete.gender.toLowerCase()),
+              })}
+            </p>
             <div className="flex flex-wrap gap-5">
-              {["captain", "substitute"].map((key) => (
+              {(["captain", "substitute"] as const).map((key) => (
                 <label
                   className="flex items-center gap-2 text-sm"
                   key={key}
@@ -156,7 +138,7 @@ export function AthleteEditor({
                   <input
                     type="checkbox"
                     className="size-4 shrink-0 accent-primary"
-                    checked={values[key] === true}
+                    checked={values[key]}
                     onChange={(e) =>
                       setValues({ ...values, [key]: e.target.checked })
                     }

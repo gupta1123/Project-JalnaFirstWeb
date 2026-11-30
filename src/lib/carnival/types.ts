@@ -94,6 +94,11 @@ export interface Athlete extends JsonRecord {
   dob: string;
   gender: string;
   photo?: string;
+  team?: string;
+  captain?: boolean;
+  substitute?: boolean;
+  emergencyContact?: string;
+  guardianConsent?: boolean;
   ageProofKey?: string;
   guardianConsentKey?: string;
   ageProofReview?: DocumentReview;

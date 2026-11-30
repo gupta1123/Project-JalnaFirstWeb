@@ -26,8 +26,12 @@ import {
   blankPlayer,
   categoryAvailable,
   dateLabel,
+  draftForCategory,
+  GUARDIAN_RELATIONSHIPS,
   money,
   playerName,
+  playerPayload,
+  restorePlayer,
   validateDraft,
 } from "@/lib/carnival/model";
 import type {
@@ -231,7 +235,6 @@ function PlayerFields({
               <option value="">Select gender</option>
               <option value="male">Male</option>
               <option value="female">Female</option>
-              <option value="other">Other</option>
             </NativeSelect>
           </Field>
           <Field label="School / club" required={category.schoolRequired}>
@@ -313,11 +316,19 @@ function PlayerFields({
                 />
               </Field>
               <Field label="Relationship to athlete" required>
-                <Input
-                  placeholder="Parent / legal guardian"
+                <NativeSelect
+                  label={`Athlete ${index + 1} guardian relationship`}
                   value={player.guardianRelationship}
-                  onChange={(e) => set("guardianRelationship", e.target.value)}
-                />
+                  onChange={(value) => set("guardianRelationship", value)}
+                  disabled={disabled}
+                >
+                  <option value="">Select relationship</option>
+                  {GUARDIAN_RELATIONSHIPS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </NativeSelect>
               </Field>
               <Field label="Guardian mobile" required>
                 <Input
@@ -395,6 +406,7 @@ export function CarnivalRegistrationForm({
   const [uncertain, setUncertain] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const submitLock = useRef(false);
+  const restoredFor = useRef("");
   const draftKey = me.data?.account.id
     ? `jalna-sports-draft:${me.data.account.id}`
     : "";
@@ -403,7 +415,12 @@ export function CarnivalRegistrationForm({
   const category = categories.find((item) => item.event === draft.event);
   useEffect(() => {
     if (!draftKey || !info.data) return;
+    // Once per visit: a background refresh must not undo a category chosen since.
+    const visit = `${draftKey}|${initialEvent}`;
+    if (restoredFor.current === visit) return;
+    restoredFor.current = visit;
     let restored: RegistrationDraft | undefined;
+    let wasUncertain = false;
     try {
       const saved = JSON.parse(sessionStorage.getItem(draftKey) ?? "null");
       if (
@@ -412,32 +429,31 @@ export function CarnivalRegistrationForm({
         Array.isArray(saved.draft.players)
       ) {
         restored = saved.draft;
-        setUncertain(saved.uncertain === true);
+        wasUncertain = saved.uncertain === true;
+        setUncertain(wasUncertain);
       }
     } catch {
       /* Storage may be disabled. The current form still works. */
     }
-    if (restored)
-      setDraft({
+    // The category in the link the visitor followed wins over the one in a saved draft.
+    const linked = info.data.sports
+      .flatMap((sport) => sport.categories)
+      .find((item) => item.event === initialEvent);
+    if (restored) {
+      const saved = {
         ...restored,
-        players: restored.players.map((player) => ({
-          ...blankPlayer(),
-          ...player,
-          clientId: player.clientId || blankPlayer().clientId,
-        })),
-      });
-    else if (initialEvent) {
-      const selected = info.data.sports
-        .flatMap((sport) => sport.categories)
-        .find((item) => item.event === initialEvent);
-      if (selected)
-        setDraft((previous) => ({
-          ...previous,
-          players: Array.from({ length: selected.rosterMin }, (_, index) => ({
-            ...blankPlayer(),
-            captain: selected.entryType === "team" && index === 0,
-          })),
-        }));
+        players: restored.players.map(restorePlayer),
+      };
+      setDraft(
+        linked &&
+          categoryAvailable(linked) &&
+          !wasUncertain &&
+          saved.event !== linked.event
+          ? draftForCategory(saved, linked)
+          : saved,
+      );
+    } else if (linked) {
+      setDraft((previous) => draftForCategory(previous, linked));
     }
     setLoaded(true);
   }, [draftKey, info.data, initialEvent]);
@@ -487,25 +503,17 @@ export function CarnivalRegistrationForm({
     setConsent(false);
     setAcceptedVersion("");
     setErrors([]);
-    setDraft((previous) => ({
-      ...previous,
-      event,
-      players: rule
-        ? Array.from(
-            {
-              length: Math.max(
-                rule.rosterMin,
-                Math.min(previous.players.length, rule.rosterMax),
-              ),
-            },
-            (_, index) =>
-              previous.players[index] ?? {
-                ...blankPlayer(),
-                captain: rule.entryType === "team" && index === 0,
-              },
-          )
-        : previous.players,
-    }));
+    setDraft((previous) =>
+      rule ? draftForCategory(previous, rule) : { ...previous, event },
+    );
+    // Keep the address in step, so reloading doesn't switch back to the linked category.
+    window.history.replaceState(
+      null,
+      "",
+      rule
+        ? `/sports-fest/register?event=${encodeURIComponent(event)}`
+        : "/sports-fest/register",
+    );
   }
   async function submit() {
     if (!category || submitLock.current || uncertain) return;
@@ -539,10 +547,7 @@ export function CarnivalRegistrationForm({
         contactRelationship: draft.contactRelationship,
         consent: true,
         consentVersion: currentPolicyVersion,
-        players: draft.players.map(({ clientId, ...player }) => {
-          void clientId;
-          return player;
-        }),
+        players: draft.players.map((player) => playerPayload(player, category)),
       });
       if (!result.id)
         throw new Error(

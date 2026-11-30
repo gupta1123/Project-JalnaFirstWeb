@@ -191,7 +191,7 @@ function EntryDetail({
                   },
                 ] as const
               )
-                .filter((document) => document.key || document.review?.status)
+                .filter((document) => document.key)
                 .map((document) => (
                   <div
                     className="space-y-3 rounded-lg border p-4"
