@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { Settings2 } from "lucide-react";
+import { useState, type MouseEvent } from "react";
+import { CheckCircle2, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
   SheetContent,
   SheetDescription,
+  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
@@ -21,6 +22,21 @@ import { useEventsT } from "./i18n";
 
 type Choice = EventStageName | "auto";
 
+/** Open the calendar from anywhere in the field, not only from its small icon. */
+const openPicker = (event: MouseEvent<HTMLInputElement>) => {
+  try {
+    event.currentTarget.showPicker?.();
+  } catch {
+    // Not every browser allows it; typing and the icon still work.
+  }
+};
+
+/** A schedule value as its field shows it, so the same moment written two ways is not a change. */
+const shown = (schedule: EventSchedule, key: keyof EventSchedule) =>
+  key === "registrationOpensAt" || key === "registrationClosesAt"
+    ? toIstInput(schedule[key])
+    : String(schedule[key]);
+
 /**
  * One line that says how the stage is being decided. Changing it happens in a side panel, where a choice is
  * only applied after pressing a button that names it, because it changes the live app for everyone.
@@ -33,11 +49,23 @@ export function EventStageBar() {
   const [saving, setSaving] = useState(false);
   const [choice, setChoice] = useState<Choice>("auto");
   const [draft, setDraft] = useState<EventSchedule | null>(null);
+  const [saved, setSaved] = useState(false);
 
   if (!details) return null;
   const current: Choice = details.forced ? details.stage : "auto";
   const schedule = draft ?? details.schedule;
-  const change = (patch: Partial<EventSchedule>) => setDraft({ ...schedule, ...patch });
+  const change = (patch: Partial<EventSchedule>) => {
+    setSaved(false);
+    setDraft({ ...schedule, ...patch });
+  };
+  const isChanged = (key: keyof EventSchedule) =>
+    !!draft && shown(draft, key) !== shown(details.schedule, key);
+  const unsaved = !!draft && (Object.keys(draft) as Array<keyof EventSchedule>).some(isChanged);
+  /** Extra props for a date field: opens its calendar on click and marks an unsaved value. */
+  const dateField = (key: keyof EventSchedule) => ({
+    onClick: openPicker,
+    className: cn("cursor-pointer", isChanged(key) && "border-status-warn"),
+  });
 
   const run = async (task: () => Promise<unknown>, done: string, after: () => void) => {
     setSaving(true);
@@ -75,6 +103,7 @@ export function EventStageBar() {
           onClick={() => {
             setChoice(current);
             setDraft(null);
+            setSaved(false);
             setOpen(true);
           }}
         >
@@ -134,29 +163,31 @@ export function EventStageBar() {
           <div className="space-y-3 border-t pt-4">
             <p className="text-sm font-medium">{t("stages.datesTitle")}</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="space-y-1 text-sm">
+              <label className="space-y-1 text-sm sm:col-span-2">
                 <span className="text-muted-foreground">{t("stages.opens")}</span>
                 <Input
                   type="datetime-local"
+                  {...dateField("registrationOpensAt")}
                   value={toIstInput(schedule.registrationOpensAt)}
                   onChange={(e) => change({ registrationOpensAt: fromIstInput(e.target.value) })}
                 />
               </label>
-              <label className="space-y-1 text-sm">
+              <label className="space-y-1 text-sm sm:col-span-2">
                 <span className="text-muted-foreground">{t("stages.closes")}</span>
                 <Input
                   type="datetime-local"
+                  {...dateField("registrationClosesAt")}
                   value={toIstInput(schedule.registrationClosesAt)}
                   onChange={(e) => change({ registrationClosesAt: fromIstInput(e.target.value) })}
                 />
               </label>
               <label className="space-y-1 text-sm">
                 <span className="text-muted-foreground">{t("stages.eventStart")}</span>
-                <Input type="date" value={schedule.eventStartDate} onChange={(e) => change({ eventStartDate: e.target.value })} />
+                <Input type="date" {...dateField("eventStartDate")} value={schedule.eventStartDate} onChange={(e) => change({ eventStartDate: e.target.value })} />
               </label>
               <label className="space-y-1 text-sm">
                 <span className="text-muted-foreground">{t("stages.eventEnd")}</span>
-                <Input type="date" value={schedule.eventEndDate} onChange={(e) => change({ eventEndDate: e.target.value })} />
+                <Input type="date" {...dateField("eventEndDate")} value={schedule.eventEndDate} onChange={(e) => change({ eventEndDate: e.target.value })} />
               </label>
               <label className="space-y-1 text-sm sm:col-span-2">
                 <span className="text-muted-foreground">{t("stages.archiveAfter")}</span>
@@ -165,7 +196,7 @@ export function EventStageBar() {
                   min={0}
                   max={3650}
                   step={1}
-                  className="sm:max-w-40"
+                  className={cn("sm:max-w-40", isChanged("archiveAfterDays") && "border-status-warn")}
                   value={Number.isFinite(schedule.archiveAfterDays) ? schedule.archiveAfterDays : ""}
                   onChange={(e) => change({ archiveAfterDays: e.target.value === "" ? Number.NaN : Number(e.target.value) })}
                 />
@@ -174,16 +205,40 @@ export function EventStageBar() {
                 </span>
               </label>
             </div>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={saving || !draft}
-              onClick={() => void run(() => saveEventSchedule(schedule), t("stages.datesSaved"), () => setDraft(null))}
+          </div>
+          </div>
+          {/* Stays in view, so it is clear whether a picked date still has to be saved. */}
+          <SheetFooter className="gap-2 border-t px-5 py-4">
+            <p
+              role="status"
+              className={cn(
+                "flex items-center gap-1.5 text-sm",
+                unsaved ? "font-medium text-status-warn" : "text-muted-foreground",
+              )}
             >
-              {t("stages.saveDates")}
-            </Button>
-          </div>
-          </div>
+              {saved && !unsaved && <CheckCircle2 className="size-4" />}
+              {t(unsaved ? "stages.datesUnsaved" : saved ? "stages.datesSaved" : "stages.datesNoChange")}
+            </p>
+            <div className="flex gap-2">
+              <Button
+                className="flex-1"
+                disabled={saving || !unsaved}
+                onClick={() =>
+                  void run(() => saveEventSchedule(schedule), t("stages.datesSaved"), () => {
+                    setDraft(null);
+                    setSaved(true);
+                  })
+                }
+              >
+                {t(saving ? "common.saving" : "stages.saveDates")}
+              </Button>
+              {unsaved && (
+                <Button variant="outline" disabled={saving} onClick={() => setDraft(null)}>
+                  {t("stages.undoDates")}
+                </Button>
+              )}
+            </div>
+          </SheetFooter>
         </SheetContent>
       </Sheet>
     </>
