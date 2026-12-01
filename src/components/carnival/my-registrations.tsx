@@ -4,21 +4,161 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
-import { CreditCard, Loader2, Pencil, Printer, RefreshCw } from "lucide-react";
-import { toast } from "sonner";
+import { Pencil, Printer, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   carnivalSWRConfig,
-  errorMessage,
   getCarnivalMe,
-  payForRegistration,
   privateFileUrl,
 } from "@/lib/carnival/api";
-import { dateLabel, money, playerName, textValue } from "@/lib/carnival/model";
+import { dateLabel, paymentOf, playerName } from "@/lib/carnival/model";
 import type { Athlete, CarnivalRegistration } from "@/lib/carnival/types";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { AthleteEditor, ReplaceAthleteFile } from "./athlete-editor";
+import { FilePreview, type FileKind } from "./document-preview";
+import { PaymentPanel } from "./payment-panel";
 import { Busy, Empty, ErrorPanel, StateBadge } from "./shared";
+
+type Tone = "bad" | "warn" | "info" | "ok" | "muted";
+const TONE_CLASS: Record<Tone, string> = {
+  bad: "border-destructive/40 bg-destructive/5",
+  warn: "border-amber-500/40 bg-amber-500/5",
+  info: "border-border bg-muted/30",
+  ok: "border-emerald-500/40 bg-emerald-500/5",
+  muted: "border-border bg-muted/30",
+};
+
+/** The one thing a person should know or do about this entry, in plain words. */
+function nextStep(
+  entry: CarnivalRegistration,
+  inactive: boolean,
+  needsPayment: boolean,
+): { tone: Tone; title: string; body: string } {
+  if (inactive)
+    return {
+      tone: "muted",
+      title: "This entry is no longer active",
+      body: "Contact the organizers if you need help. A refund is not issued automatically.",
+    };
+  const rejected = entry.athletes.flatMap((athlete) =>
+    (
+      [
+        ["age proof", athlete.ageProofReview],
+        ["guardian consent", athlete.guardianConsentReview],
+      ] as const
+    )
+      .filter(([, review]) => review?.status === "rejected")
+      .map(([label]) =>
+        entry.athletes.length > 1
+          ? `${playerName(athlete)}'s ${label}`
+          : `The ${label}`,
+      ),
+  );
+  if (rejected.length)
+    return {
+      tone: "bad",
+      title: `${rejected.join(" and ")} ${rejected.length > 1 ? "were" : "was"} rejected`,
+      body: "Upload a clearer file below. The organizers will check it again.",
+    };
+  if (entry.reviewStatus !== "approved")
+    return {
+      tone: "info",
+      title: "Under review",
+      body: needsPayment
+        ? "An organizer is checking your documents. You can pay the fee now. Payment and approval are separate."
+        : "An organizer is checking your documents. The result will show here.",
+    };
+  if (needsPayment)
+    return {
+      tone: "warn",
+      title: "Approved. Pay the fee to join the draw",
+      body: "Your documents are accepted. The entry joins the draw once the fee is paid.",
+    };
+  return {
+    tone: "ok",
+    title: "You're in",
+    body: "Your entry is approved. Check the fixtures for your reporting time.",
+  };
+}
+
+type Replacing = { athlete: Athlete; kind: FileKind };
+const FILE_LABEL: Record<FileKind, string> = {
+  photo: "Photo",
+  age_proof: "Age proof",
+  guardian_consent: "Guardian consent",
+};
+
+function DocumentTile({
+  athlete,
+  kind,
+  fileKey,
+  review,
+  canChange,
+  onReplace,
+}: {
+  athlete: Athlete;
+  kind: FileKind;
+  fileKey?: string;
+  review?: { status?: string; reason?: string };
+  canChange: boolean;
+  onReplace: () => void;
+}) {
+  const label = FILE_LABEL[kind];
+  const accepted = review?.status === "accepted";
+  return (
+    <div className="flex items-start gap-3 rounded-lg border p-3">
+      <FilePreview
+        kind={kind}
+        fileKey={fileKey}
+        label={`${label} · ${playerName(athlete)}`}
+        className="size-20 shrink-0"
+      />
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-medium">{label}</p>
+          {kind === "photo" ? (
+            <span className="text-xs text-muted-foreground">
+              {fileKey ? "Added" : "Not added yet"}
+            </span>
+          ) : (
+            <StateBadge value={review?.status || "pending"} />
+          )}
+        </div>
+        {review?.reason && (
+          <p className="text-sm text-destructive">{review.reason}</p>
+        )}
+        <div className="no-print flex flex-wrap items-center gap-3 text-sm">
+          {fileKey && (
+            <a
+              className="underline underline-offset-4"
+              href={privateFileUrl(kind, fileKey)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              View
+            </a>
+          )}
+          {canChange && !accepted && athlete.athleteId && (
+            <Button
+              size="sm"
+              variant={review?.status === "rejected" ? "default" : "outline"}
+              onClick={onReplace}
+            >
+              {fileKey ? "Replace" : "Add"}
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function EntryDetail({
   entry,
@@ -28,20 +168,20 @@ function EntryDetail({
   refresh: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState<Athlete | null>(null);
-  const [paying, setPaying] = useState(false);
-  const [error, setError] = useState("");
+  const [replacing, setReplacing] = useState<Replacing | null>(null);
   const inactive =
     entry.reviewStatus === "rejected" ||
     ["rejected", "withdrawn", "cancelled", "expired"].includes(
       entry.registrationStatus,
     );
-  const needsPayment =
-    entry.fee > 0 && entry.paymentStatus !== "paid" && !inactive;
-  const editable = !inactive && entry.reviewStatus !== "rejected";
+  const payment = paymentOf(entry);
+  const needsPayment = !inactive && !["free", "paid"].includes(payment.state);
+  const editable = !inactive;
+  const step = nextStep(entry, inactive, needsPayment);
   return (
     <div className="space-y-5">
       <Card>
-        <CardContent className="space-y-5">
+        <CardContent className="space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h1 className="text-2xl font-semibold">
@@ -49,10 +189,29 @@ function EntryDetail({
                   entry.athletes.map(playerName).join(" & ") ||
                   "Your registration"}
               </h1>
-              <p className="mt-2 text-sm text-muted-foreground">
-                {entry.event.replace("|", " · ")}
+              <p className="mt-1 text-sm text-muted-foreground">
+                {entry.event.replace("|", " · ")} ·{" "}
+                <span className="font-mono">{entry.id}</span>
               </p>
-              <p className="mt-2 font-mono text-sm">{entry.id}</p>
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                <span className="text-muted-foreground">Review</span>
+                <StateBadge value={entry.reviewStatus} />
+                {entry.fee > 0 && (
+                  <>
+                    <span className="ml-2 text-muted-foreground">Payment</span>
+                    <StateBadge value={entry.paymentStatus} />
+                  </>
+                )}
+                {inactive && (
+                  <StateBadge
+                    value={
+                      entry.reviewStatus === "rejected"
+                        ? "rejected"
+                        : entry.registrationStatus
+                    }
+                  />
+                )}
+              </div>
             </div>
             <Button
               variant="outline"
@@ -63,88 +222,13 @@ function EntryDetail({
               Print summary
             </Button>
           </div>
-          <div className="grid gap-4 sm:grid-cols-3">
-            {[
-              { label: "Entry status", value: entry.registrationStatus },
-              { label: "Organizer review", value: entry.reviewStatus },
-              { label: "Payment", value: entry.paymentStatus },
-            ].map((item) => (
-              <div
-                key={item.label}
-                className="space-y-2 rounded-lg bg-muted/40 p-4"
-              >
-                <p className="text-sm text-muted-foreground">{item.label}</p>
-                <StateBadge value={item.value} />
-              </div>
-            ))}
-          </div>
-          <div className="rounded-lg border p-4">
-            <p className="font-medium">What happens next?</p>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              {inactive
-                ? "This entry is no longer active. Contact the organizers if you need help. A refund is not automatically issued."
-                : entry.reviewStatus !== "approved"
-                  ? "An organizer will review your entry and the documents for each athlete. Replace any rejected documents below. Payment and organizer approval are separate."
-                  : needsPayment
-                    ? "Your entry is approved. Complete payment to become eligible for the draw."
-                    : "Your entry is approved and no payment is outstanding. Check published fixtures for your reporting time."}
+          <div className={`rounded-lg border p-4 ${TONE_CLASS[step.tone]}`}>
+            <p className="font-medium">{step.title}</p>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+              {step.body}
             </p>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-sm text-muted-foreground">Entry fee</p>
-              <p className="text-xl font-semibold">
-                {entry.fee === 0 ? "Free entry" : money(entry.fee)}
-              </p>
-              {textValue(entry.raw.razorpayPaymentId, entry.raw.paymentId) && (
-                <p className="mt-1 break-all text-xs text-muted-foreground">
-                  Payment reference:{" "}
-                  {textValue(entry.raw.razorpayPaymentId, entry.raw.paymentId)}
-                </p>
-              )}
-            </div>
-            {needsPayment && (
-              <Button
-                className="no-print"
-                disabled={paying}
-                onClick={async () => {
-                  if (paying) return;
-                  setPaying(true);
-                  setError("");
-                  try {
-                    await payForRegistration(entry.id);
-                    toast.success(
-                      "Payment verified. Registration status refreshed.",
-                    );
-                  } catch (err) {
-                    setError(errorMessage(err));
-                  } finally {
-                    try {
-                      await refresh();
-                    } catch {
-                      setError(
-                        "Payment status could not be refreshed. Refresh this entry before paying again.",
-                      );
-                    } finally {
-                      setPaying(false);
-                    }
-                  }
-                }}
-              >
-                {paying ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <CreditCard className="size-4" />
-                )}
-                {paying ? "Checking payment…" : `Pay ${money(entry.fee)}`}
-              </Button>
-            )}
-          </div>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
+          <PaymentPanel entry={entry} refresh={refresh} />
         </CardContent>
       </Card>
       {entry.athletes.map((athlete, index) => (
@@ -174,87 +258,82 @@ function EntryDetail({
               {athlete.captain === true ? " · Captain" : ""}
               {athlete.substitute === true ? " · Substitute" : ""}
             </p>
-            <div className="grid gap-4 sm:grid-cols-2">
-              {(
-                [
-                  {
-                    kind: "age_proof",
-                    label: "Age proof",
-                    key: athlete.ageProofKey,
-                    review: athlete.ageProofReview,
-                  },
-                  {
-                    kind: "guardian_consent",
-                    label: "Guardian consent",
-                    key: athlete.guardianConsentKey,
-                    review: athlete.guardianConsentReview,
-                  },
-                ] as const
-              )
-                .filter((document) => document.key)
-                .map((document) => (
-                  <div
-                    className="space-y-3 rounded-lg border p-4"
-                    key={document.kind}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-medium">{document.label}</p>
-                      <StateBadge
-                        value={document.review?.status || "pending"}
-                      />
-                    </div>
-                    {document.review?.reason && (
-                      <p className="text-sm text-destructive">
-                        {document.review.reason}
-                      </p>
-                    )}
-                    {document.key && (
-                      <a
-                        className="text-sm underline underline-offset-4 no-print"
-                        href={privateFileUrl(document.kind, document.key)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        View uploaded document
-                      </a>
-                    )}
-                    {editable &&
-                      document.review?.status === "rejected" &&
-                      athlete.athleteId && (
-                        <div className="no-print">
-                          <ReplaceAthleteFile
-                            athlete={athlete}
-                            registrationId={entry.id}
-                            kind={
-                              document.kind === "age_proof"
-                                ? "age-proof"
-                                : "guardian-consent"
-                            }
-                            onSaved={refresh}
-                          />
-                        </div>
-                      )}
-                  </div>
-                ))}
+            <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <DocumentTile
+                athlete={athlete}
+                kind="photo"
+                fileKey={athlete.photo}
+                canChange={editable}
+                onReplace={() => setReplacing({ athlete, kind: "photo" })}
+              />
+              <DocumentTile
+                athlete={athlete}
+                kind="age_proof"
+                fileKey={athlete.ageProofKey}
+                review={athlete.ageProofReview}
+                canChange={editable}
+                onReplace={() => setReplacing({ athlete, kind: "age_proof" })}
+              />
+              {athlete.guardianConsentKey && (
+                <DocumentTile
+                  athlete={athlete}
+                  kind="guardian_consent"
+                  fileKey={athlete.guardianConsentKey}
+                  review={athlete.guardianConsentReview}
+                  canChange={editable}
+                  onReplace={() =>
+                    setReplacing({ athlete, kind: "guardian_consent" })
+                  }
+                />
+              )}
             </div>
-            {editable && athlete.athleteId && (
-              <details className="no-print">
-                <summary className="cursor-pointer text-sm text-muted-foreground">
-                  Replace player photo
-                </summary>
-                <div className="mt-3">
-                  <ReplaceAthleteFile
-                    athlete={athlete}
-                    registrationId={entry.id}
-                    kind="photo"
-                    onSaved={refresh}
-                  />
-                </div>
-              </details>
-            )}
           </CardContent>
         </Card>
       ))}
+      {replacing && (
+        <Sheet open onOpenChange={(open) => !open && setReplacing(null)}>
+          <SheetContent className="w-full sm:max-w-md">
+            <SheetHeader>
+              <SheetTitle>
+                {replacing.athlete[
+                  replacing.kind === "photo"
+                    ? "photo"
+                    : replacing.kind === "age_proof"
+                      ? "ageProofKey"
+                      : "guardianConsentKey"
+                ]
+                  ? "Replace"
+                  : "Add"}{" "}
+                {FILE_LABEL[replacing.kind].toLowerCase()}
+              </SheetTitle>
+              <SheetDescription>
+                {playerName(replacing.athlete)} ·{" "}
+                {replacing.kind === "photo"
+                  ? "A clear photo of the face. JPG, PNG or WebP."
+                  : "A clear, readable copy. PDF, JPG or PNG, up to 8 MB."}{" "}
+                The organizers will check the new file.
+              </SheetDescription>
+            </SheetHeader>
+            <div className="p-4">
+              <ReplaceAthleteFile
+                athlete={replacing.athlete}
+                registrationId={entry.id}
+                kind={
+                  replacing.kind === "photo"
+                    ? "photo"
+                    : replacing.kind === "age_proof"
+                      ? "age-proof"
+                      : "guardian-consent"
+                }
+                onSaved={async () => {
+                  await refresh();
+                  setReplacing(null);
+                }}
+              />
+            </div>
+          </SheetContent>
+        </Sheet>
+      )}
       {editing && (
         <AthleteEditor
           key={editing.athleteId}

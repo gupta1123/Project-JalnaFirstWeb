@@ -4,6 +4,8 @@ import type {
   CategoryRule,
   DocumentReview,
   JsonRecord,
+  PaymentInfo,
+  PaymentState,
   PlayerDraft,
   RegistrationDraft,
 } from "./types.ts";
@@ -100,6 +102,83 @@ export function normalizeAthlete(value: unknown): Athlete {
   };
 }
 
+function normalizePaymentInfo(value: unknown): PaymentInfo | undefined {
+  const item = record(value);
+  const states = ["free", "due", "processing", "failed", "paid", "refunded"];
+  const state = textValue(item.state);
+  if (!states.includes(state)) return undefined;
+  const blocked = textValue(item.blocked);
+  return {
+    state: state as PaymentState,
+    canPay: item.canPay === true,
+    blocked: ["inactive", "stage", "unavailable", "not_open"].includes(blocked)
+      ? (blocked as PaymentInfo["blocked"])
+      : null,
+    test: item.test === true,
+    refundNeeded: item.refundNeeded === true,
+    reference: textValue(item.reference),
+    refundedAmount:
+      typeof item.refundedAmount === "number" ? item.refundedAmount : 0,
+  };
+}
+
+const entryInactive = (entry: CarnivalRegistration) =>
+  entry.reviewStatus === "rejected" ||
+  ["rejected", "withdrawn", "cancelled", "expired"].includes(
+    entry.registrationStatus,
+  );
+
+/** The payment summary of an entry. Older servers send none, so it is worked out from the status. */
+export function paymentOf(entry: CarnivalRegistration): PaymentInfo {
+  if (entry.paymentInfo) return entry.paymentInfo;
+  const state: PaymentState = !(entry.fee > 0)
+    ? "free"
+    : (["paid", "processing", "failed", "refunded"] as const).find(
+        (value) => value === entry.paymentStatus,
+      ) ?? "due";
+  const owed = state === "due" || state === "failed";
+  const inactive = entryInactive(entry);
+  return {
+    state,
+    canPay: owed && !inactive,
+    blocked: owed && inactive ? "inactive" : null,
+    test: false,
+    refundNeeded: false,
+    reference: textValue(entry.raw.razorpayPaymentId, entry.raw.paymentId),
+    refundedAmount: 0,
+  };
+}
+
+/** What a participant is told about their payment, in one or two sentences. */
+export function paymentMessage(
+  info: PaymentInfo,
+  entry: CarnivalRegistration,
+): string {
+  if (info.state === "free") return "There is no fee for this entry.";
+  if (info.state === "processing")
+    return "Your payment is being confirmed. Please don’t pay again.";
+  if (info.state === "refunded") return "This payment was refunded.";
+  if (info.state === "paid") {
+    if (info.refundNeeded && entryInactive(entry))
+      return "Paid. This entry is no longer active, so contact the organizers about a refund.";
+    if (info.refundNeeded)
+      return "Paid. A second payment was also received. Contact the organizers about a refund.";
+    if (info.refundedAmount > 0)
+      return `Paid. ${money(info.refundedAmount)} has been refunded.`;
+    return "Paid. Thank you.";
+  }
+  if (info.blocked === "inactive")
+    return "Nothing to pay. This entry is no longer active.";
+  if (info.blocked === "not_open") return "Online payment opens soon.";
+  if (info.blocked === "stage")
+    return "Online payment is closed. Please contact the organizers.";
+  if (info.blocked === "unavailable")
+    return "Online payment is not available yet.";
+  return info.state === "failed"
+    ? "The last payment didn’t go through. You can try again."
+    : "You can pay now. Organizer approval is separate.";
+}
+
 export function normalizeRegistration(value: unknown): CarnivalRegistration {
   const item = record(value);
   const contact = record(
@@ -129,6 +208,7 @@ export function normalizeRegistration(value: unknown): CarnivalRegistration {
     createdAt: textValue(item.createdAt, item.submittedAt),
     athletes: objectList(item.athletes ?? item.players).map(normalizeAthlete),
     raw: item,
+    paymentInfo: normalizePaymentInfo(item.paymentInfo),
   };
 }
 

@@ -16,6 +16,7 @@ import {
   type Quick,
 } from "./event-insights";
 import { useEventsT } from "./i18n";
+import { paymentOf } from "@/lib/carnival/model";
 
 const STALE_REVIEW_DAYS = 3;
 const LIST = `${EVENTS_ROOT}/registrations`;
@@ -38,7 +39,9 @@ export function AdminOverview() {
   const total = (list: typeof registrations) =>
     list.reduce((sum, r) => sum + (Number.isFinite(r.fee) ? r.fee : 0), 0);
   const due = total(registrations.filter(feeDue));
-  const collected = total(registrations.filter((r) => r.paymentStatus === "paid"));
+  const paid = registrations.filter((r) => r.paymentStatus === "paid");
+  const collected = total(paid.filter((r) => !paymentOf(r).test));
+  const testPaid = total(paid.filter((r) => paymentOf(r).test));
 
   const categories = sports.flatMap((item) => item.categories);
   const nearlyFull = categories.filter((c) => {
@@ -95,7 +98,12 @@ export function AdminOverview() {
           icon={Wallet}
           label={t("overview.due")}
           value={money(due)}
-          detail={t("overview.collected", { amount: money(collected) })}
+          detail={[
+            t("overview.collected", { amount: money(collected) }),
+            testPaid ? t("pay.testTotal", { amount: money(testPaid) }) : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         />
       </div>
 

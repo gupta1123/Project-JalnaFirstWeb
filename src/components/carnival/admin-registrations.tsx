@@ -20,7 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { makeCsv, playerName } from "@/lib/carnival/model";
+import { makeCsv, playerName, paymentOf } from "@/lib/carnival/model";
 import type { CarnivalRegistration } from "@/lib/carnival/types";
 import { cn } from "@/lib/utils";
 import { EVENTS_ROOT, useCarnivalAdmin } from "./admin-context";
@@ -213,6 +213,8 @@ export function AdminRegistrations({
             "Review status",
             "Entry status",
             "Payment reference",
+            "Test payment",
+            "Refund needed",
           ],
           ...filtered.map((r) => [
             r.id,
@@ -222,7 +224,9 @@ export function AdminRegistrations({
             r.paymentStatus,
             r.reviewStatus,
             r.registrationStatus,
-            r.raw.razorpayPaymentId ?? r.raw.paymentId ?? "",
+            paymentOf(r).reference,
+            paymentOf(r).test && r.paymentStatus === "paid" ? "Yes" : "",
+            paymentOf(r).refundNeeded ? "Yes" : "",
           ]),
         ]
       : [
@@ -472,6 +476,7 @@ export function AdminRegistrations({
                           <p className="text-xs text-muted-foreground">
                             {status(r.paymentStatus)}
                           </p>
+                          <PaymentFlags entry={r} />
                         </TableCell>
                         <TableCell
                           className="whitespace-nowrap text-right text-sm text-muted-foreground"
@@ -567,6 +572,26 @@ function SportBadge({ event }: { event: string }) {
     >
       <Icon className="size-4" />
     </span>
+  );
+}
+
+/** "Test payment" and "Refund needed" under an entry's payment status. */
+function PaymentFlags({ entry }: { entry: CarnivalRegistration }) {
+  const { t } = useEventsT();
+  const info = paymentOf(entry);
+  return (
+    <>
+      {info.test && ["paid", "processing", "refunded"].includes(info.state) && (
+        <p className="text-xs text-amber-600 dark:text-amber-400">
+          {t("pay.test")}
+        </p>
+      )}
+      {info.refundNeeded && (
+        <p className="text-xs font-medium text-destructive">
+          {t("pay.refundNeeded")}
+        </p>
+      )}
+    </>
   );
 }
 

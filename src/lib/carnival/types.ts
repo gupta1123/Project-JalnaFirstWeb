@@ -105,7 +105,29 @@ export interface Athlete extends JsonRecord {
   guardianConsentReview?: DocumentReview;
 }
 
+export type PaymentState =
+  | "free"
+  | "due"
+  | "processing"
+  | "failed"
+  | "paid"
+  | "refunded";
+
+/** The server's summary of an entry's payment. */
+export interface PaymentInfo {
+  state: PaymentState;
+  canPay: boolean;
+  /** Why money that is owed cannot be paid right now. */
+  blocked: "inactive" | "stage" | "unavailable" | "not_open" | null;
+  /** Paid, or payable, with test keys: no real money moves. */
+  test: boolean;
+  refundNeeded: boolean;
+  reference: string;
+  refundedAmount: number;
+}
+
 export interface CarnivalRegistration {
+  paymentInfo?: PaymentInfo;
   id: string;
   event: string;
   name: string;
@@ -274,6 +296,10 @@ export interface RazorpayResult {
 }
 
 export interface PaymentOrder {
+  /** Set when an earlier payment was found, so no checkout is needed. */
+  settled?: boolean;
+  paymentStatus?: string;
+  message?: string;
   keyId: string;
   orderId: string;
   amount: number;

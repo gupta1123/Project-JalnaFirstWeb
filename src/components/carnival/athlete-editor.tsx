@@ -6,13 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import {
   carnivalAction,
   errorMessage,
@@ -48,21 +48,21 @@ export function AthleteEditor({
   const [busy, setBusy] = useState(false);
   const { t, status, date } = useEventsT();
   return (
-    <Dialog
+    <Sheet
       open
       onOpenChange={(open) => {
         if (!open && !busy) onClose();
       }}
     >
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+        <SheetHeader>
+          <SheetTitle>
             {t("editor.title", { name: playerName(athlete) })}
-          </DialogTitle>
-          <DialogDescription>{t("editor.desc")}</DialogDescription>
-        </DialogHeader>
+          </SheetTitle>
+          <SheetDescription>{t("editor.desc")}</SheetDescription>
+        </SheetHeader>
         <form
-          className="grid gap-4"
+          className="grid gap-4 p-4 pt-0"
           onSubmit={async (event) => {
             event.preventDefault();
             if (busy) return;
@@ -101,7 +101,7 @@ export function AthleteEditor({
           }}
         >
           <fieldset disabled={busy} className="grid gap-4">
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4">
               {(
                 [
                   { key: "first", type: "text" },
@@ -131,10 +131,7 @@ export function AthleteEditor({
             </p>
             <div className="flex flex-wrap gap-5">
               {(["captain", "substitute"] as const).map((key) => (
-                <label
-                  className="flex items-center gap-2 text-sm"
-                  key={key}
-                >
+                <label className="flex items-center gap-2 text-sm" key={key}>
                   <input
                     type="checkbox"
                     className="size-4 shrink-0 accent-primary"
@@ -161,7 +158,7 @@ export function AthleteEditor({
               {error}
             </p>
           )}
-          <DialogFooter>
+          <SheetFooter className="p-0">
             <Button
               type="button"
               variant="outline"
@@ -173,10 +170,10 @@ export function AthleteEditor({
             <Button disabled={busy || !reason.trim()}>
               {busy ? t("common.saving") : t("editor.save")}
             </Button>
-          </DialogFooter>
+          </SheetFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   );
 }
 

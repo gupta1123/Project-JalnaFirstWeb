@@ -3,6 +3,7 @@ const actions = new Set([
   "register",
   "createPaymentOrder",
   "verifyPayment",
+  "refreshPayment",
   "adminData",
   "settings",
   "categoryRules",

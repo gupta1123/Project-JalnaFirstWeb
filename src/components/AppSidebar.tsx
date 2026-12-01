@@ -82,7 +82,9 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
       ? isTeamLead
         ? "sidebar.panel.teamLead"
         : "sidebar.panel.staff"
-      : "sidebar.panel.admin";
+      : userRole === "user"
+        ? "sidebar.panel.participant"
+        : "sidebar.panel.admin";
   const panelTitle = tr(lang, panelTitleKey);
 
   const teamContextLabel = (() => {

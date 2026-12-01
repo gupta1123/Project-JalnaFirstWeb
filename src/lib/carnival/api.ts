@@ -197,20 +197,34 @@ function loadRazorpay(): Promise<void> {
   return razorpayLoad;
 }
 
-export async function payForRegistration(id: string): Promise<void> {
+export type PaymentOutcome = { paymentStatus: string; message: string };
+
+/** Asks the server to check with Razorpay what happened to this entry's payment. */
+export function refreshPayment(id: string): Promise<PaymentOutcome> {
+  return carnivalAction<PaymentOutcome>("refreshPayment", { id });
+}
+
+export async function payForRegistration(id: string): Promise<PaymentOutcome> {
   await loadRazorpay();
   const order = await carnivalAction<PaymentOrder>("createPaymentOrder", {
     id,
   });
+  if (order.settled)
+    return {
+      paymentStatus: order.paymentStatus ?? "",
+      message: order.message ?? "Your earlier payment was found.",
+    };
   const Razorpay = window.Razorpay;
   if (!Razorpay) throw new Error("Payment checkout is unavailable.");
   return new Promise((resolve, reject) => {
     let settled = false;
-    const settle = (error?: Error) => {
+    let verifying = false;
+    let failure = "";
+    const settle = (result: PaymentOutcome | Error) => {
       if (settled) return;
       settled = true;
-      if (error) reject(error);
-      else resolve();
+      if (result instanceof Error) reject(result);
+      else resolve(result);
     };
     const checkout = new Razorpay({
       key: order.keyId,
@@ -221,34 +235,51 @@ export async function payForRegistration(id: string): Promise<void> {
       description: order.description,
       prefill: { name: order.name, email: order.email, contact: order.contact },
       modal: {
-        ondismiss: () =>
-          settle(
-            new Error(
-              "Checkout closed. Your registration is saved and payment can be retried.",
-            ),
-          ),
+        ondismiss: async () => {
+          if (verifying) return;
+          // The money may still have moved, or the attempt failed: let the server find out.
+          const found = await refreshPayment(id).catch(() => null);
+          if (found && ["paid", "processing"].includes(found.paymentStatus))
+            settle({
+              paymentStatus: found.paymentStatus,
+              message:
+                found.paymentStatus === "paid"
+                  ? "Payment received."
+                  : "Your payment is being confirmed.",
+            });
+          else
+            settle(
+              new Error(
+                failure ||
+                  "Checkout closed. Your registration is saved and payment can be retried.",
+              ),
+            );
+        },
       },
       handler: async (result: RazorpayResult) => {
+        verifying = true;
         try {
-          await carnivalAction("verifyPayment", { id, ...result });
-          settle();
+          settle(
+            await carnivalAction<PaymentOutcome>("verifyPayment", {
+              id,
+              ...result,
+            }),
+          );
         } catch (error) {
           settle(
             new Error(
-              `${errorMessage(error)} Refresh your registration status before paying again.`,
+              `${errorMessage(error)} Check the payment status before paying again.`,
             ),
           );
         }
       },
     });
-    checkout.on("payment.failed", (event) =>
-      settle(
-        new Error(
-          event.error?.description ??
-            "Payment failed. Your registration is saved; check its status before retrying.",
-        ),
-      ),
-    );
+    // Checkout stays open after a failure so the person can try another method.
+    checkout.on("payment.failed", (event) => {
+      failure =
+        event.error?.description ??
+        "Payment failed. Your registration is saved; check its status before retrying.";
+    });
     checkout.open();
   });
 }

@@ -841,6 +841,7 @@ const messages: Record<Lang, Messages> = {
 
     // Sidebar
     "sidebar.panel.admin": "Admin Panel",
+    "sidebar.panel.participant": "Participant",
     "sidebar.panel.teamLead": "Team Lead Panel",
     "sidebar.panel.staff": "Staff Panel",
     "sidebar.nav.main": "Main",
@@ -1776,6 +1777,7 @@ const messages: Record<Lang, Messages> = {
 
     // Sidebar
     "sidebar.panel.admin": "एडमिन पैनल",
+    "sidebar.panel.participant": "प्रतिभागी",
     "sidebar.panel.teamLead": "टीम लीड पैनल",
     "sidebar.panel.staff": "स्टाफ पैनल",
     "sidebar.nav.main": "मुख्य",
@@ -2712,6 +2714,7 @@ const messages: Record<Lang, Messages> = {
 
     // Sidebar
     "sidebar.panel.admin": "एडमिन पॅनेल",
+    "sidebar.panel.participant": "सहभागी",
     "sidebar.panel.teamLead": "टीम लीड पॅनेल",
     "sidebar.panel.staff": "कर्मचारी पॅनेल",
     "sidebar.nav.main": "मुख्य",
