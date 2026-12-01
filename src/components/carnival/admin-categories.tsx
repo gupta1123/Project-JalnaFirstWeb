@@ -51,7 +51,7 @@ export function AdminCategories() {
         genderRule: (category.genderRule ?? "any") as CatalogCategory["genderRule"],
         minAge: category.minAge ?? null,
         maxAge: category.maxAge ?? null,
-        baseFee: category.fee,
+        baseFee: category.fee ?? null,
         description: category.description ?? "",
         registrationOpensAt: category.registrationOpensAt ?? null,
         registrationClosesAt: category.registrationClosesAt ?? null,

@@ -65,7 +65,8 @@ function savedForm(
     substituteMax: limit("substituteMax"),
     rulesText: text(rule.rulesText ?? publicCategory?.rulesText),
     approved: rule.approved === true || (rule.approved === undefined && publicCategory?.rulesApproved === true),
-    fee: text(settings.fee ?? publicCategory?.fee ?? def.baseFee),
+    // A stored null setting means "to be announced", so it must not fall back to another number.
+    fee: text(settings.fee !== undefined ? settings.fee : publicCategory?.feePending ? null : publicCategory?.fee ?? def.baseFee),
     capacity: text(settings.capacity ?? publicCategory?.capacity),
     closed: settings.closed === true,
     format: def.format ?? "",
@@ -192,7 +193,7 @@ export function CategoryEditor({
           reason: reason.trim(),
           value: {
             ...rest,
-            fee: Number(form.fee),
+            fee: form.fee.trim() === "" ? null : Number(form.fee),
             closed: form.closed,
             ...(form.capacity !== "" ? { capacity: Number(form.capacity) } : {}),
           },
@@ -424,7 +425,8 @@ export function CategoryEditor({
 
               <TabsContent value="fee" className="grid gap-4 sm:grid-cols-2">
                 <Field label={t("cats.fee")}>
-                  <Input type="number" min={0} step="0.01" value={form.fee} onChange={(e) => set({ fee: e.target.value })} />
+                  <Input type="number" min={0} step="0.01" value={form.fee} placeholder={t("cats.feePending")} onChange={(e) => set({ fee: e.target.value })} />
+                  <p className="mt-1 text-xs text-muted-foreground">{t("cats.feeHint")}</p>
                 </Field>
                 {number("capacity", t("cats.capacity"), t("common.notSet"))}
                 {canManage && (

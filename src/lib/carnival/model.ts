@@ -305,6 +305,30 @@ export function blankPlayer(): PlayerDraft {
   };
 }
 
+export const FEE_PENDING_TEXT = "Entry fee to be announced";
+
+/** True while the organisers have not set the fee. Only an approved 0 is free. */
+export const feeIsPending = (category: Pick<CategoryRule, "fee" | "feePending">): boolean =>
+  category.feePending === true || typeof category.fee !== "number" || !Number.isFinite(category.fee);
+
+/** "Entry fee to be announced", "Free entry", or the amount (per team, pair or athlete). */
+export function categoryFeeText(category: Pick<CategoryRule, "fee" | "feePending" | "feeUnit">): string {
+  if (feeIsPending(category)) return FEE_PENDING_TEXT;
+  if (category.fee === 0) return "Free entry";
+  return `${money(category.fee as number)} per ${category.feeUnit ?? "entry"}`;
+}
+
+/** The cash awards listed for a category, by place. A place with no award is left out. */
+export function prizeRows(category: Pick<CategoryRule, "prizes">): { place: string; amount: number }[] {
+  return ["Winner", "Runner-up", "Third"]
+    .map((place, index) => ({ place, amount: category.prizes?.[index] }))
+    .filter((row): row is { place: string; amount: number } => typeof row.amount === "number" && row.amount > 0);
+}
+
+/** Who receives the award. */
+export const awardNote = (entryType: string): string =>
+  entryType === "team" ? "Awards go to the team." : entryType === "pair" ? "Awards go to the pair." : "Awards go to the player.";
+
 export function categoryAvailable(category: CategoryRule): boolean {
   return (
     category.enabled === true &&

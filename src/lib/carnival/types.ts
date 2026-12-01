@@ -6,7 +6,9 @@ export interface CategoryRule {
   enabled: boolean;
   rulesApproved: boolean;
   registrationOpen: boolean;
-  fee: number;
+  /** null or missing while the fee is still to be announced. */
+  fee?: number | null;
+  feePending?: boolean;
   feeCurrency?: string;
   feeUnit?: string;
   entryType: string;
@@ -35,8 +37,12 @@ export interface CategoryRule {
   ageProofRequired?: boolean;
 }
 
+/** How a sport's matches are scored. Decides what an organizer enters and what players see. */
+export type Scoring = { type: "sets"; bestOf: number } | { type: "points" } | { type: "result" };
+
 export interface CarnivalSport {
   name: string;
+  scoring?: Scoring;
   icon?: string;
   description?: string;
   entryType?: string;
@@ -175,7 +181,8 @@ export interface CatalogCategory {
   genderRule: GenderRule;
   minAge: number | null;
   maxAge: number | null;
-  baseFee: number;
+  /** null: to be announced. */
+  baseFee: number | null;
   description: string;
   registrationOpensAt: string | null;
   registrationClosesAt: string | null;
@@ -211,6 +218,7 @@ export interface TournamentSettings {
 
 export interface CatalogSport {
   name: string;
+  scoring?: Scoring;
   defaults?: SportDefaults;
   icon: string;
   description: string;

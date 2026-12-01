@@ -13,7 +13,8 @@ import {
   CardDescription,
 } from "@/components/ui/card";
 import { carnivalSWRConfig, getPublicCarnival } from "@/lib/carnival/api";
-import { categoryAvailable, dateLabel, money } from "@/lib/carnival/model";
+import { categoryAvailable, categoryFeeText, dateLabel, feeIsPending } from "@/lib/carnival/model";
+import { PrizeSummary } from "./prize-summary";
 import { Busy, Empty, ErrorPanel, StateBadge } from "./shared";
 import { PARTICIPANT_STAGE_LABEL } from "@/lib/carnival/stage-copy";
 
@@ -197,10 +198,9 @@ export function CarnivalLanding() {
                                 ? "Two athletes per pair"
                                 : "Individual entry"}{" "}
                             ·{" "}
-                            {category.fee === 0
-                              ? "Free entry"
-                              : `${money(category.fee)} / ${category.feeUnit ?? "entry"}`}
+                            {categoryFeeText(category)}
                           </p>
+                          <PrizeSummary category={category} />
                           {category.maxAge && (
                             <p className="text-xs text-muted-foreground">
                               Under {category.maxAge} on{" "}
@@ -226,7 +226,7 @@ export function CarnivalLanding() {
                               Register
                             </Link>
                           </Button>
-                        ) : (
+                        ) : feeIsPending(category) ? null : (
                           <StateBadge
                             value={
                               !category.rulesApproved

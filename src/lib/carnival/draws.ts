@@ -1,6 +1,14 @@
 import { objectList, record, textValue } from "./model.ts";
 import type { JsonRecord } from "./types.ts";
 
+/** The structured score of a played match. Older results have only the text. */
+export interface ScoreData {
+  sets?: [number, number][];
+  points?: [number, number];
+  note?: string;
+  walkover?: boolean;
+}
+
 export interface DrawMatch {
   round: number;
   match: number;
@@ -8,10 +16,24 @@ export interface DrawMatch {
   b: { id: string; name: string };
   winner: string;
   score: string;
+  scoreData: ScoreData | null;
   scheduledAt: string;
   court: string;
   /** A first-round place with no opponent: the player goes straight through. */
   bye: boolean;
+}
+
+const pair = (value: unknown): [number, number] | null =>
+  Array.isArray(value) && value.length === 2 && value.every((n) => Number.isInteger(n) && n >= 0) ? [value[0], value[1]] : null;
+
+export function scoreDataOf(value: unknown): ScoreData | null {
+  const data = record(value);
+  const sets = Array.isArray(data.sets) ? data.sets.map(pair).filter((s): s is [number, number] => s !== null) : [];
+  const points = pair(data.points);
+  const note = textValue(data.note);
+  const walkover = data.walkover === true;
+  if (!sets.length && !points && !note && !walkover) return null;
+  return { ...(sets.length ? { sets } : {}), ...(points ? { points } : {}), ...(note ? { note } : {}), ...(walkover ? { walkover } : {}) };
 }
 
 export function drawMatches(
@@ -59,6 +81,7 @@ export function drawMatches(
             ? match.winner
             : textValue(record(match.winner).id),
         score: textValue(match.score, match.note),
+        scoreData: scoreDataOf(match.scoreData),
         scheduledAt: textValue(
           match.scheduledAt,
           match.startsAt,

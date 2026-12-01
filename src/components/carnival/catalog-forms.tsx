@@ -259,7 +259,7 @@ export function NewCategoryForm({
   const [genderRule, setGenderRule] = useState<GenderRule>("any");
   const [minAge, setMinAge] = useState("");
   const [maxAge, setMaxAge] = useState("");
-  const [baseFee, setBaseFee] = useState("0");
+  const [baseFee, setBaseFee] = useState("");
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -290,7 +290,7 @@ export function NewCategoryForm({
         rosterMax: Number(rosterMax),
         genderRule,
         ...ages,
-        baseFee: Number(baseFee),
+        baseFee: baseFee.trim() === "" ? null : Number(baseFee),
         description: description.trim(),
       });
       await refresh();
@@ -318,7 +318,8 @@ export function NewCategoryForm({
                 <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
               </Field>
               <Field label={t("catalog.startingFee")}>
-                <Input type="number" min={0} step="0.01" value={baseFee} onChange={(e) => setBaseFee(e.target.value)} />
+                <Input type="number" min={0} step="0.01" value={baseFee} placeholder={t("cats.feePending")} onChange={(e) => setBaseFee(e.target.value)} />
+                <p className="mt-1 text-xs text-muted-foreground">{t("cats.feeHint")}</p>
               </Field>
               <Field label={t("catalog.entryType")}>
                 <NativeSelect label={t("catalog.entryType")} value={entryType} onChange={chooseType}>

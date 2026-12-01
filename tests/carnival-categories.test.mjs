@@ -47,7 +47,9 @@ test("saving one part never drops the edits to another", () => {
 test("numbers that cannot be saved are caught", () => {
   assert.equal(hasBadNumbers(saved), false);
   assert.equal(hasBadNumbers({ ...saved, capacity: "16", minAge: "0", substituteMax: "0" }), false);
-  for (const patch of [{ fee: "" }, { fee: "-1" }, { capacity: "0" }, { capacity: "1.5" }, { minAge: "-2" }, { rosterMax: "" }, { captainMax: "x" }]) {
+  // A blank fee means "to be announced", so it can be saved.
+  assert.equal(hasBadNumbers({ ...saved, fee: "" }), false);
+  for (const patch of [{ fee: "abc" }, { fee: "-1" }, { capacity: "0" }, { capacity: "1.5" }, { minAge: "-2" }, { rosterMax: "" }, { captainMax: "x" }]) {
     assert.equal(hasBadNumbers({ ...saved, ...patch }), true, JSON.stringify(patch));
   }
 });

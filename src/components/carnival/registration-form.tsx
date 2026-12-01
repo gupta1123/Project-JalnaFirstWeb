@@ -1,5 +1,6 @@
 "use client";
 
+import { PrizeSummary } from "./prize-summary";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -25,6 +26,9 @@ import {
   ageOn,
   blankPlayer,
   categoryAvailable,
+  categoryFeeText,
+  feeIsPending,
+  FEE_PENDING_TEXT,
   dateLabel,
   draftForCategory,
   GUARDIAN_RELATIONSHIPS,
@@ -697,7 +701,11 @@ export function CarnivalRegistrationForm({
                   categoryAvailable(item),
               ) && (
                 <p className="text-sm text-muted-foreground">
-                  No approved categories are open for this sport.
+                  {categories.some(
+                    (item) => item.event.split("|")[0] === selectedSport && feeIsPending(item),
+                  )
+                    ? `${FEE_PENDING_TEXT}. Registration opens once it is.`
+                    : "No approved categories are open for this sport."}
                 </p>
               )}
             {category && (
@@ -709,10 +717,9 @@ export function CarnivalRegistrationForm({
                       ? "Team entry"
                       : "Individual entry"}{" "}
                   ·{" "}
-                  {category.fee === 0
-                    ? "Free entry"
-                    : `${money(category.fee)} per ${category.feeUnit ?? "entry"}`}
+                  {categoryFeeText(category)}
                 </p>
+                <PrizeSummary category={category} />
                 <p>
                   {category.rosterMin}
                   {category.rosterMax !== category.rosterMin
@@ -882,9 +889,10 @@ export function CarnivalRegistrationForm({
                 </p>
               </div>
               <p className="text-xl font-semibold">
-                {category.fee === 0 ? "Free entry" : money(category.fee)}
+                {feeIsPending(category) ? FEE_PENDING_TEXT : category.fee === 0 ? "Free entry" : money(category.fee as number)}
               </p>
             </div>
+            <PrizeSummary category={category} />
             <div className="divide-y">
               {draft.players.map((player, index) => (
                 <div
@@ -949,7 +957,7 @@ export function CarnivalRegistrationForm({
             </div>
             <p className="text-sm text-muted-foreground">
               Your entry will be reviewed by an organizer.{" "}
-              {category.fee > 0
+              {(category.fee ?? 0) > 0
                 ? "You can complete secure payment after submission; payment and approval are tracked separately."
                 : "No payment is required for this category."}
             </p>

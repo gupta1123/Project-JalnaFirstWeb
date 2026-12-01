@@ -119,7 +119,8 @@ export function hasBadNumbers(form: CategoryForm): boolean {
   const fee = Number(form.fee);
   return (
     prizeBoxes(form.prizes).some(badPrize) ||
-    form.fee === "" || !Number.isFinite(fee) || fee < 0 ||
+    // Blank is allowed: the fee is then "to be announced".
+    (form.fee.trim() !== "" && (!Number.isFinite(fee) || fee < 0)) ||
     !wholeOrBlank(form.capacity, 1) ||
     form.rosterMin === "" || !wholeOrBlank(form.rosterMin, 1) ||
     form.rosterMax === "" || !wholeOrBlank(form.rosterMax, 1) ||

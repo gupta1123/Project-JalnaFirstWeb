@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { drawMatches } from "../src/lib/carnival/draws.ts";
-import { drawBlocker, drawReadiness, drawStatus, hasTimetable, laterResultsRemoved, resultCount, roundName } from "../src/components/carnival/draw-state.ts";
+import { bracketShape, drawBlocker, drawEntrants, drawReadiness, drawStatus, timetableSpan, hasTimetable, laterResultsRemoved, resultCount, roundName } from "../src/components/carnival/draw-state.ts";
 
 const m = (a, b, extra = {}) => ({ a, b, winner: null, score: "", time: "", court: "", ...extra });
 /** Four players, shaped exactly as the server stores and publishes a draw. */
@@ -64,4 +64,48 @@ test("each category gets one status; an existing draw wins over everything", () 
 test("rounds are named from the end", () => {
   assert.deepEqual([0, 1, 2, 3].map((r) => roundName(r, 4).key), ["round", "quarter", "semi", "final"]);
   assert.equal(roundName(0, 1).key, "final");
+});
+
+import { myFixture } from "../src/lib/carnival/my-fixtures.ts";
+const side = (id) => ({ id, name: id ? id.toUpperCase() : "To be decided" });
+const match = (round, i, a, b, extra = {}) => ({ round, match: i, a: side(a), b: side(b), winner: "", score: "", scheduledAt: "", court: "", bye: false, ...extra });
+
+test("a knockout of any size starts with the right shape", () => {
+  assert.deepEqual(bracketShape(4), { matches: 2, byes: 0, rounds: 2 });
+  assert.deepEqual(bracketShape(5), { matches: 1, byes: 3, rounds: 3 });
+  assert.deepEqual(bracketShape(6), { matches: 2, byes: 2, rounds: 3 });
+  assert.deepEqual(bracketShape(8), { matches: 4, byes: 0, rounds: 3 });
+  assert.deepEqual(bracketShape(1), { matches: 0, byes: 0, rounds: 0 });
+});
+
+test("only approved and settled entries go into the draw", () => {
+  const e = (review, extra = {}) => ({ reviewStatus: review, registrationStatus: "confirmed_free", paymentStatus: "not_required", fee: 0, ...extra });
+  assert.equal(drawEntrants([e("approved"), e("pending_review"), e("approved", { fee: 500, paymentStatus: "pending" }), e("approved", { fee: 500, paymentStatus: "paid" }), e("approved", { registrationStatus: "withdrawn" })]).length, 2);
+  assert.equal(drawStatus({ manual: false, hasDraw: false, readiness: { eligible: 0, review: 0, unpaid: 0 }, entryCount: 0 }), "empty");
+  assert.equal(drawStatus({ manual: false, hasDraw: false, readiness: { eligible: 1, review: 0, unpaid: 0 }, entryCount: 1 }), "waiting");
+});
+
+test("the time span of a timetable", () => {
+  assert.equal(timetableSpan([match(0, 0, "a", "b")]), null);
+  const span = timetableSpan([match(0, 0, "a", "b", { scheduledAt: "2027-01-08T02:00:00Z" }), match(1, 0, "a", "b", { scheduledAt: "2027-01-08T04:00:00Z" }), match(0, 1, "c", "", { bye: true })]);
+  assert.equal(span.count, 2);
+  assert.equal(span.to - span.from, 2 * 3600000);
+});
+
+test("what a participant is told about their entry in a draw", () => {
+  const mine = new Set(["me"]);
+  const none = myFixture([match(0, 0, "x", "y")], mine);
+  assert.equal(none.status, "none");
+  const upcoming = myFixture([match(0, 0, "me", "y"), match(1, 0, "", "")], mine);
+  assert.deepEqual([upcoming.status, upcoming.opponent, upcoming.round, upcoming.totalRounds], ["upcoming", "Y", 0, 2]);
+  const bye = myFixture([match(0, 0, "me", "", { bye: true }), match(0, 1, "x", "y"), match(1, 0, "me", "")], mine);
+  assert.deepEqual([bye.status, bye.hadBye, bye.round, bye.opponent], ["waiting", true, 1, ""]);
+  const out = myFixture([match(0, 0, "me", "y", { winner: "y" }), match(1, 0, "y", "z")], mine);
+  assert.deepEqual([out.status, out.round], ["out", 0]);
+  const champion = myFixture([match(0, 0, "me", "y", { winner: "me" }), match(1, 0, "me", "z", { winner: "me" })], mine);
+  assert.equal(champion.status, "champion");
+  const second = myFixture([match(0, 0, "me", "y", { winner: "me" }), match(1, 0, "me", "z")], mine);
+  assert.deepEqual([second.status, second.opponent], ["upcoming", "Z"]);
+  const team = myFixture([match(0, 0, "x", "y"), match(0, 1, "me2", "q")], new Set(["me", "me2"]));
+  assert.equal(team.opponent, "Q");
 });

@@ -5,7 +5,7 @@ type Entry = { reviewStatus: string; registrationStatus: string; paymentStatus: 
 
 export type Readiness = { eligible: number; review: number; unpaid: number };
 export type Blocker = "review" | "payment" | "few" | "many";
-export type DrawStatus = "published" | "draft" | "ready" | "review" | "payment" | "waiting" | "manual";
+export type DrawStatus = "published" | "draft" | "ready" | "review" | "payment" | "waiting" | "empty" | "manual";
 
 export function drawReadiness(entries: Entry[]): Readiness {
   const live = entries.filter((e) => e.registrationStatus !== "withdrawn");
@@ -26,9 +26,10 @@ export function drawBlocker(r: Readiness): Blocker | null {
   return r.eligible > 128 ? "many" : null;
 }
 
-export function drawStatus(input: { manual: boolean; published?: boolean; hasDraw: boolean; readiness: Readiness }): DrawStatus {
+export function drawStatus(input: { manual: boolean; published?: boolean; hasDraw: boolean; readiness: Readiness; entryCount?: number }): DrawStatus {
   if (input.hasDraw) return input.published ? "published" : "draft";
   if (input.manual) return "manual";
+  if (input.entryCount === 0) return "empty";
   const blocker = drawBlocker(input.readiness);
   if (blocker === "review" || blocker === "payment") return blocker;
   return blocker ? "waiting" : "ready";
@@ -65,4 +66,28 @@ export type RoundName = { key: "final" | "semi" | "quarter" | "round"; count: nu
 export function roundName(round: number, total: number): RoundName {
   const fromEnd = total - 1 - round;
   return { key: fromEnd === 0 ? "final" : fromEnd === 1 ? "semi" : fromEnd === 2 ? "quarter" : "round", count: round + 1 };
+}
+
+/** Entries that go into the draw: approved, and paid when there is a fee. */
+export function drawEntrants<T extends Entry>(entries: T[]): T[] {
+  return entries.filter(
+    (e) =>
+      e.registrationStatus !== "withdrawn" &&
+      e.reviewStatus === "approved" &&
+      (e.fee === 0 || e.paymentStatus === "paid"),
+  );
+}
+
+/** How a knockout of this many entries starts: real matches in round 1, and places that go straight through. */
+export function bracketShape(entries: number): { matches: number; byes: number; rounds: number } {
+  if (entries < 2) return { matches: 0, byes: 0, rounds: 0 };
+  let size = 2;
+  while (size < entries) size *= 2;
+  return { matches: entries - size / 2, byes: size - entries, rounds: Math.log2(size) };
+}
+
+/** The earliest and latest match times of a timetabled draw, as timestamps, or null. */
+export function timetableSpan(matches: DrawMatch[]): { from: number; to: number; count: number } | null {
+  const times = matches.filter((m) => !m.bye).map((m) => Date.parse(m.scheduledAt)).filter((t) => !Number.isNaN(t));
+  return times.length ? { from: Math.min(...times), to: Math.max(...times), count: times.length } : null;
 }
