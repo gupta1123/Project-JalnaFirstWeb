@@ -142,28 +142,38 @@ const messages: Record<Lang, Messages> = {
     "dashboard.snapshot.admin.inProgress": "In progress",
     "dashboard.snapshot.admin.resolved": "Resolved",
     "dashboard.snapshot.admin.closed": "Closed",
+    "dashboard.snapshot.admin.assigned": "Assigned",
+    "dashboard.snapshot.admin.reopened": "Reopened",
+    "dashboard.snapshot.admin.waiting": "Waiting",
     "dashboard.snapshot.admin.highPriority": "High priority",
 
     // Dashboard snapshot (staff)
     "dashboard.snapshot.staff.title": "Team Tickets",
     "dashboard.snapshot.staff.totalAssigned": "Total Assigned",
-    "dashboard.snapshot.staff.open": "Pending",
+    "dashboard.snapshot.staff.open": "Open",
     "dashboard.snapshot.staff.inProgress": "In Progress",
     "dashboard.snapshot.staff.completed": "Completed",
+    "dashboard.snapshot.staff.assigned": "Assigned",
+    "dashboard.snapshot.staff.reopened": "Reopened",
+    "dashboard.snapshot.staff.waiting": "Waiting",
     "dashboard.snapshot.staff.empty": "No tickets assigned",
 
     // Dashboard KPIs (admin)
     "dashboard.kpi.admin.totalUsers": "Total users",
     "dashboard.kpi.admin.newThisWeek": "New this week",
     "dashboard.kpi.admin.openComplaints": "Open complaints",
+    "dashboard.kpi.admin.pendingComplaints": "Pending complaints",
+    "dashboard.couldNotLoad": "Couldn't load. Refresh to try again.",
     "dashboard.kpi.admin.highPriority": "High priority",
 
     // Dashboard KPIs (staff)
     "dashboard.kpi.staff.myTickets": "Team Tickets",
-    "dashboard.kpi.staff.open": "Pending",
+    "dashboard.kpi.staff.open": "Open",
     "dashboard.kpi.staff.assigned": "Assigned",
     "dashboard.kpi.staff.inProgress": "In Progress",
     "dashboard.kpi.staff.completed": "Completed",
+    "dashboard.kpi.staff.reopened": "Reopened",
+    "dashboard.kpi.staff.waiting": "Waiting",
 
     // Dashboard quick links
     "dashboard.quick.admin.checkComplaints": "Check complaints",
@@ -268,6 +278,8 @@ const messages: Record<Lang, Messages> = {
     "complaints.filters.status.reopenedAssigned": "Reopened (assigned)",
     "complaints.filters.status.reopenedInProgress": "Reopened (in progress)",
     "complaints.filters.status.reopenedResolved": "Reopened (resolved)",
+    "complaints.filters.status.pendingUser": "Waiting for user",
+    "complaints.filters.status.pendingAdmin": "Waiting for admin",
     "complaints.filters.category": "Category",
     "complaints.filters.category.all": "All categories",
     "complaints.filters.category.sanitation": "Sanitation",
@@ -315,6 +327,8 @@ const messages: Record<Lang, Messages> = {
     "complaints.status.reopenedAssigned": "reopened assigned",
     "complaints.status.reopenedInProgress": "reopened in progress",
     "complaints.status.reopenedResolved": "reopened resolved",
+    "complaints.status.pendingUser": "waiting for user",
+    "complaints.status.pendingAdmin": "waiting for admin",
 
     // Complaint detail page
     "complaintDetail.copy": "Copy",
@@ -924,6 +938,9 @@ const messages: Record<Lang, Messages> = {
     "reports.status.pending_admin": "Pending Admin",
     "reports.status.resolved": "Resolved",
     "reports.status.closed": "Closed",
+    "reports.status.reopened": "Reopened",
+    "reports.status.waiting": "Waiting",
+    "reports.couldNotLoad": "Couldn't load the report. Use the refresh button to try again.",
     "reports.empty.noData": "No data available for this period",
     "reports.areaStats.title": "Area-wise Statistics",
     "reports.areaStats.description": "Compare ticket loads by coverage area",
@@ -1077,28 +1094,38 @@ const messages: Record<Lang, Messages> = {
     "dashboard.snapshot.admin.inProgress": "प्रगति पर",
     "dashboard.snapshot.admin.resolved": "सुलझी",
     "dashboard.snapshot.admin.closed": "बंद",
+    "dashboard.snapshot.admin.assigned": "सौंपी गई",
+    "dashboard.snapshot.admin.reopened": "दोबारा खोली गई",
+    "dashboard.snapshot.admin.waiting": "प्रतीक्षा में",
     "dashboard.snapshot.admin.highPriority": "उच्च प्राथमिकता",
 
     // Dashboard snapshot (staff)
     "dashboard.snapshot.staff.title": "मेरे टिकट",
     "dashboard.snapshot.staff.totalAssigned": "कुल असाइन",
-    "dashboard.snapshot.staff.open": "लंबित",
+    "dashboard.snapshot.staff.open": "खुले",
     "dashboard.snapshot.staff.inProgress": "प्रगति पर",
     "dashboard.snapshot.staff.completed": "पूर्ण",
+    "dashboard.snapshot.staff.assigned": "सौंपे गए",
+    "dashboard.snapshot.staff.reopened": "दोबारा खोले गए",
+    "dashboard.snapshot.staff.waiting": "प्रतीक्षा में",
     "dashboard.snapshot.staff.empty": "कोई टिकट असाइन नहीं है",
 
     // Dashboard KPIs (admin)
     "dashboard.kpi.admin.totalUsers": "कुल उपयोगकर्ता",
     "dashboard.kpi.admin.newThisWeek": "इस सप्ताह नए",
     "dashboard.kpi.admin.openComplaints": "खुली शिकायतें",
+    "dashboard.kpi.admin.pendingComplaints": "लंबित शिकायतें",
+    "dashboard.couldNotLoad": "लोड नहीं हो सका। दोबारा कोशिश करने के लिए रिफ़्रेश करें।",
     "dashboard.kpi.admin.highPriority": "उच्च प्राथमिकता",
 
     // Dashboard KPIs (staff)
     "dashboard.kpi.staff.myTickets": "मेरे टिकट",
-    "dashboard.kpi.staff.open": "लंबित",
+    "dashboard.kpi.staff.open": "खुले",
     "dashboard.kpi.staff.assigned": "नियुक्त",
     "dashboard.kpi.staff.inProgress": "प्रगति पर",
     "dashboard.kpi.staff.completed": "पूर्ण",
+    "dashboard.kpi.staff.reopened": "दोबारा खोले गए",
+    "dashboard.kpi.staff.waiting": "प्रतीक्षा में",
 
     // Dashboard quick links
     "dashboard.quick.admin.checkComplaints": "शिकायतें देखें",
@@ -1203,6 +1230,8 @@ const messages: Record<Lang, Messages> = {
     "complaints.filters.status.reopenedAssigned": "पुनः खोला (सौंपा गया)",
     "complaints.filters.status.reopenedInProgress": "पुनः खोला (प्रगति पर)",
     "complaints.filters.status.reopenedResolved": "पुनः खोला (सुलझा)",
+    "complaints.filters.status.pendingUser": "उपयोगकर्ता की प्रतीक्षा",
+    "complaints.filters.status.pendingAdmin": "प्रशासक की प्रतीक्षा",
     "complaints.filters.category": "श्रेणी",
     "complaints.filters.category.all": "सभी श्रेणियाँ",
     "complaints.filters.category.sanitation": "सफाई",
@@ -1250,6 +1279,8 @@ const messages: Record<Lang, Messages> = {
     "complaints.status.reopenedAssigned": "पुनः खोला (सौंपा गया)",
     "complaints.status.reopenedInProgress": "पुनः खोला (प्रगति पर)",
     "complaints.status.reopenedResolved": "पुनः खोला (सुलझा)",
+    "complaints.status.pendingUser": "उपयोगकर्ता की प्रतीक्षा",
+    "complaints.status.pendingAdmin": "प्रशासक की प्रतीक्षा",
 
     // Complaint detail page
     "complaintDetail.copy": "कॉपी करें",
@@ -1860,6 +1891,9 @@ const messages: Record<Lang, Messages> = {
     "reports.status.pending_admin": "लंबित प्रशासक",
     "reports.status.resolved": "सुलझा",
     "reports.status.closed": "बंद",
+    "reports.status.reopened": "दोबारा खोले गए",
+    "reports.status.waiting": "प्रतीक्षा में",
+    "reports.couldNotLoad": "रिपोर्ट लोड नहीं हो सकी। दोबारा कोशिश करने के लिए रिफ़्रेश बटन दबाएँ।",
     "reports.empty.noData": "इस अवधि के लिए कोई डेटा उपलब्ध नहीं है",
     "reports.areaStats.title": "क्षेत्र-वार आँकड़े",
     "reports.areaStats.description": "कवरेज क्षेत्र द्वारा टिकट लोड की तुलना करें",
@@ -2013,28 +2047,38 @@ const messages: Record<Lang, Messages> = {
     "dashboard.snapshot.admin.inProgress": "प्रगतीत",
     "dashboard.snapshot.admin.resolved": "निकाली",
     "dashboard.snapshot.admin.closed": "बंद",
+    "dashboard.snapshot.admin.assigned": "सोपवलेल्या",
+    "dashboard.snapshot.admin.reopened": "पुन्हा उघडलेल्या",
+    "dashboard.snapshot.admin.waiting": "प्रतीक्षेत",
     "dashboard.snapshot.admin.highPriority": "उच्च प्राधान्य",
 
     // Dashboard snapshot (staff)
     "dashboard.snapshot.staff.title": "माझी तिकीट",
     "dashboard.snapshot.staff.totalAssigned": "एकूण असाइन",
-    "dashboard.snapshot.staff.open": "प्रलंबित",
+    "dashboard.snapshot.staff.open": "उघडी",
     "dashboard.snapshot.staff.inProgress": "प्रगतीत",
     "dashboard.snapshot.staff.completed": "पूर्ण",
+    "dashboard.snapshot.staff.assigned": "सोपवलेली",
+    "dashboard.snapshot.staff.reopened": "पुन्हा उघडलेली",
+    "dashboard.snapshot.staff.waiting": "प्रतीक्षेत",
     "dashboard.snapshot.staff.empty": "कोणतीही तिकीट असाइन नाहीत",
 
     // Dashboard KPIs (admin)
     "dashboard.kpi.admin.totalUsers": "एकूण वापरकर्ते",
     "dashboard.kpi.admin.newThisWeek": "या आठवड्यातील नवे",
     "dashboard.kpi.admin.openComplaints": "उघड्या तक्रारी",
+    "dashboard.kpi.admin.pendingComplaints": "प्रलंबित तक्रारी",
+    "dashboard.couldNotLoad": "लोड करता आले नाही. पुन्हा प्रयत्न करण्यासाठी रिफ्रेश करा.",
     "dashboard.kpi.admin.highPriority": "उच्च प्राधान्य",
 
     // Dashboard KPIs (staff)
     "dashboard.kpi.staff.myTickets": "माझी तिकीट",
-    "dashboard.kpi.staff.open": "प्रलंबित",
+    "dashboard.kpi.staff.open": "उघडी",
     "dashboard.kpi.staff.assigned": "नियुक्त",
     "dashboard.kpi.staff.inProgress": "प्रगतीत",
     "dashboard.kpi.staff.completed": "पूर्ण",
+    "dashboard.kpi.staff.reopened": "पुन्हा उघडलेली",
+    "dashboard.kpi.staff.waiting": "प्रतीक्षेत",
 
     // Dashboard quick links
     "dashboard.quick.admin.checkComplaints": "तक्रारी तपासा",
@@ -2139,6 +2183,8 @@ const messages: Record<Lang, Messages> = {
     "complaints.filters.status.reopenedAssigned": "पुन्हा उघडले (असाइन)",
     "complaints.filters.status.reopenedInProgress": "पुन्हा उघडले (प्रगतीत)",
     "complaints.filters.status.reopenedResolved": "पुन्हा उघडले (निकाली)",
+    "complaints.filters.status.pendingUser": "वापरकर्त्याच्या प्रतीक्षेत",
+    "complaints.filters.status.pendingAdmin": "प्रशासकाच्या प्रतीक्षेत",
     "complaints.filters.category": "श्रेणी",
     "complaints.filters.category.all": "सर्व श्रेणी",
     "complaints.filters.category.sanitation": "स्वच्छता",
@@ -2186,6 +2232,8 @@ const messages: Record<Lang, Messages> = {
     "complaints.status.reopenedAssigned": "पुन्हा उघडले (असाइन)",
     "complaints.status.reopenedInProgress": "पुन्हा उघडले (प्रगतीत)",
     "complaints.status.reopenedResolved": "पुन्हा उघडले (निकाली)",
+    "complaints.status.pendingUser": "वापरकर्त्याच्या प्रतीक्षेत",
+    "complaints.status.pendingAdmin": "प्रशासकाच्या प्रतीक्षेत",
 
     // Complaint detail page
     "complaintDetail.copy": "कॉपी करा",
@@ -2797,6 +2845,9 @@ const messages: Record<Lang, Messages> = {
     "reports.status.pending_admin": "प्रलंबित प्रशासक",
     "reports.status.resolved": "निकाली",
     "reports.status.closed": "बंद",
+    "reports.status.reopened": "पुन्हा उघडलेले",
+    "reports.status.waiting": "प्रतीक्षेत",
+    "reports.couldNotLoad": "अहवाल लोड करता आला नाही. पुन्हा प्रयत्न करण्यासाठी रिफ्रेश बटण दाबा.",
     "reports.empty.noData": "या कालावधीत कोणतेही डेटा उपलब्ध नाही",
     "reports.areaStats.title": "प्रभागनिहाय आकडेवारी",
     "reports.areaStats.description": "कव्हरेज क्षेत्रानुसार तिकीट लोडची तुलना करा",

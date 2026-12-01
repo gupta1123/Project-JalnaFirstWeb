@@ -47,6 +47,8 @@ export default function ComplaintDetailPage() {
       'reopened_assigned': 'reopenedAssigned',
       'reopened_in_progress': 'reopenedInProgress',
       'reopened_resolved': 'reopenedResolved',
+      'pending_user': 'pendingUser',
+      'pending_admin': 'pendingAdmin',
     };
     return statusMap[status] || status;
   };

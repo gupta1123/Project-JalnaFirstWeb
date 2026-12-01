@@ -2,36 +2,20 @@
 export const dynamic = 'force-dynamic';
 
 import useSWR from 'swr';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { api, adminGetTicketStats, getUserStats, getCurrentUser, getTeamTicketsMinimal } from '@/lib/api';
+import { api, adminGetTicketStats, getCurrentUser, getTeamTicketsMinimal } from '@/lib/api';
+import { countsFromByStatus, countStatuses, groupCounts, pendingCount, visibleGroups, type GroupCounts, type StatusGroup } from '@/lib/ticket-status';
 import { useLanguage } from '@/components/LanguageProvider';
 import { tr } from '@/lib/i18n';
 // removed charts
 
-const fetcher = (url: string) => api.get(url).then((r) => r.data);
-
 type Greeting = { key: 'morning' | 'afternoon' | 'evening' | 'night'; emoji: string; img: string } | null;
-
-type Overview = {
-  totalUsers: number;
-  newUsers7d: number;
-  complaints: {
-    open: number;
-    inProgress: number;
-    resolved7d: number;
-    slaAtRisk: number;
-    avgFirstResponseMins?: number;
-    avgResolutionHours?: number;
-  };
-  trend?: Array<{ day: string; intake: number; resolved: number }>;
-  topCategories?: Array<{ name: string; count: number }>;
-};
 
 /* -------------------- Hooks -------------------- */
 function useGreeting(): Greeting {
@@ -55,42 +39,15 @@ function useGreeting(): Greeting {
   return greeting;
 }
 
-function useOverview(isAdmin: boolean) {
-  const { data, error, isLoading } = useSWR<Overview>(
-    isAdmin ? '/api/stats/overview' : null, 
-    fetcher, 
-    { revalidateOnFocus: false }
-  );
-  type UsersCount = { users: unknown[]; pagination?: { totalUsers?: number } };
-  const { data: usersData } = useSWR<UsersCount>(
+/* Only real figures are shown: when a request fails the value stays empty. */
+function useUserCount(isAdmin: boolean) {
+  type UsersCount = { pagination?: { totalUsers?: number } };
+  const { data, isLoading } = useSWR<UsersCount>(
     isAdmin ? ['/api/users', 'count'] : null,
     () => api.get('/api/users', { params: { page: 1, limit: 1 } }).then((r) => r.data),
     { revalidateOnFocus: false }
   );
-  // Graceful fallback demo data if backend not ready
-  const demo: Overview = useMemo(
-    () => ({
-      totalUsers: 18234,
-      newUsers7d: 312,
-      complaints: { open: 1462, inProgress: 538, resolved7d: 1201, slaAtRisk: 84, avgFirstResponseMins: 28, avgResolutionHours: 36 },
-      trend: Array.from({ length: 7 }).map((_, i) => ({
-        day: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i],
-        intake: 80 + Math.round(Math.random() * 60),
-        resolved: 70 + Math.round(Math.random() * 60),
-      })),
-      topCategories: [
-        { name: 'Water Supply', count: 342 },
-        { name: 'Roads & Potholes', count: 289 },
-        { name: 'Streetlights', count: 214 },
-      ],
-    }),
-    []
-  );
-  const merged: Overview = {
-    ...(data ?? demo),
-    totalUsers: usersData?.pagination?.totalUsers ?? (data ?? demo).totalUsers,
-  };
-  return { data: merged, error, isLoading };
+  return { total: data?.pagination?.totalUsers, isLoading };
 }
 
 // weather removed
@@ -102,17 +59,8 @@ function useTicketStats(isAdmin: boolean) {
     adminGetTicketStats, 
     { revalidateOnFocus: false }
   );
-  const overall = data?.overall ?? {};
-  return {
-    counts: {
-      open: overall.open ?? 0,
-      inProgress: overall.inProgress ?? 0,
-      resolved: overall.resolved ?? 0,
-      closed: overall.closed ?? 0,
-    },
-    isLoading,
-    raw: data,
-  } as const;
+  const groups = data?.byStatus ? groupCounts(countsFromByStatus(data.byStatus)) : undefined;
+  return { groups, isLoading, raw: data } as const;
 }
 
 /* -------------------- Quote bank (curated) -------------------- */
@@ -221,6 +169,25 @@ function formatDashboardDate() {
   return `${day} ${month} ${year}, ${weekday}, ${hour}:${minute} ${dayPeriod}`.replace(/\s+/g, ' ').trim();
 }
 
+const GROUP_LABEL: Record<StatusGroup, string> = {
+  open: 'open', assigned: 'assigned', in_progress: 'inProgress', reopened: 'reopened',
+  waiting: 'waiting', resolved: 'resolved', closed: 'closed',
+};
+const GROUP_BADGE: Record<StatusGroup, 'default' | 'secondary' | 'outline'> = {
+  open: 'default', assigned: 'secondary', in_progress: 'secondary', reopened: 'secondary',
+  waiting: 'secondary', resolved: 'outline', closed: 'outline',
+};
+
+/* Staff see resolved and closed together as "Completed". */
+function staffRows(groups: GroupCounts) {
+  return [
+    ...visibleGroups(groups)
+      .filter((key) => key !== 'resolved' && key !== 'closed')
+      .map((key) => ({ key: GROUP_LABEL[key], value: groups[key], badge: GROUP_BADGE[key] })),
+    { key: 'completed', value: groups.resolved + groups.closed, badge: 'outline' as const },
+  ];
+}
+
 /* -------------------- Page -------------------- */
 export default function DashboardPage() {
   const { lang } = useLanguage();
@@ -235,8 +202,8 @@ export default function DashboardPage() {
   const quote = useQuote();
   
   // Admin-specific data
-  const { data: overview, isLoading: loadingOverview } = useOverview(isAdmin);
-  const { counts: ticketCounts, isLoading: loadingTickets, raw: rawTicketStats } = useTicketStats(isAdmin);
+  const { total: totalUsers, isLoading: loadingUsers } = useUserCount(isAdmin);
+  const { groups: ticketGroups, isLoading: loadingTickets, raw: rawTicketStats } = useTicketStats(isAdmin);
   
   // Staff-specific data
   const { data: teamTickets, isLoading: loadingTeamTickets } = useSWR(
@@ -244,7 +211,11 @@ export default function DashboardPage() {
     () => getTeamTicketsMinimal({ page: 1, limit: 20 }),
     { revalidateOnFocus: false }
   );
-  // Stats are already fetched by useTicketStats
+  // The server counts every ticket; the list itself is only the first page.
+  const teamGroups: GroupCounts | undefined = teamTickets
+    ? groupCounts(teamTickets.statusCounts ?? countStatuses(teamTickets.tickets))
+    : undefined;
+  const teamTotal = teamTickets?.pagination?.total ?? teamTickets?.tickets.length;
 
   // Avoid hydration mismatch: compute on client after mount
   const [today, setToday] = useState<string | null>(null);
@@ -333,13 +304,14 @@ export default function DashboardPage() {
               ))}
               <Skeleton className="h-3 w-64" />
           </div>
+          ) : !ticketGroups ? (
+            <div className="py-4 text-sm text-muted-foreground">{tr(lang, 'dashboard.couldNotLoad')}</div>
           ) : (
             <>
-              <RowStat label={tr(lang, 'dashboard.snapshot.admin.total')} value={rawTicketStats?.overall?.total ?? 0} badgeVariant="secondary" />
-              <RowStat label={tr(lang, 'dashboard.snapshot.admin.open')} value={ticketCounts.open} badgeVariant="default" />
-              <RowStat label={tr(lang, 'dashboard.snapshot.admin.inProgress')} value={ticketCounts.inProgress} badgeVariant="secondary" />
-              <RowStat label={tr(lang, 'dashboard.snapshot.admin.resolved')} value={ticketCounts.resolved} badgeVariant="outline" />
-              <RowStat label={tr(lang, 'dashboard.snapshot.admin.closed')} value={ticketCounts.closed} badgeVariant="outline" />
+              <RowStat label={tr(lang, 'dashboard.snapshot.admin.total')} value={rawTicketStats?.overall?.total} badgeVariant="secondary" />
+              {visibleGroups(ticketGroups).map((key) => (
+                <RowStat key={key} label={tr(lang, `dashboard.snapshot.admin.${GROUP_LABEL[key]}`)} value={ticketGroups[key]} badgeVariant={GROUP_BADGE[key]} />
+              ))}
               <div className="pt-1 text-xs text-muted-foreground">
                 {tr(lang, 'dashboard.snapshot.admin.highPriority')}: {rawTicketStats?.byPriority?.find(p => p._id === 'high')?.count ?? 0}
               </div>
@@ -355,32 +327,18 @@ export default function DashboardPage() {
                 </div>
               ))}
             </div>
+          ) : !teamGroups ? (
+            <div className="text-center py-4 text-sm text-muted-foreground">{tr(lang, 'dashboard.couldNotLoad')}</div>
+          ) : !teamTotal ? (
+            <div className="text-center py-4 text-sm text-muted-foreground">
+              {tr(lang, 'dashboard.snapshot.staff.empty')}
+            </div>
           ) : (
             <>
-              {teamTickets?.tickets ? (
-                <>
-                  <RowStat label={tr(lang, 'dashboard.snapshot.staff.totalAssigned')} value={teamTickets.tickets.length} badgeVariant="secondary" />
-                  <RowStat 
-                    label={tr(lang, 'dashboard.snapshot.staff.open')} 
-                    value={teamTickets.tickets.filter(t => t.status === 'open').length} 
-                    badgeVariant="default" 
-                  />
-                  <RowStat 
-                    label={tr(lang, 'dashboard.snapshot.staff.inProgress')} 
-                    value={teamTickets.tickets.filter(t => t.status === 'in_progress').length} 
-                    badgeVariant="secondary" 
-                  />
-                  <RowStat 
-                    label={tr(lang, 'dashboard.snapshot.staff.completed')} 
-                    value={teamTickets.tickets.filter(t => t.status === 'resolved' || t.status === 'closed').length} 
-                    badgeVariant="outline" 
-                  />
-                </>
-              ) : (
-                <div className="text-center py-4 text-sm text-muted-foreground">
-                  {tr(lang, 'dashboard.snapshot.staff.empty')}
-                </div>
-              )}
+              <RowStat label={tr(lang, 'dashboard.snapshot.staff.totalAssigned')} value={teamTotal} badgeVariant="secondary" />
+              {staffRows(teamGroups).map((row) => (
+                <RowStat key={row.key} label={tr(lang, `dashboard.snapshot.staff.${row.key}`)} value={row.value} badgeVariant={row.badge} />
+              ))}
             </>
           ))}
         </CardContent>
@@ -389,40 +347,27 @@ export default function DashboardPage() {
       {/* Role-based KPI STRIP */}
       {isAdmin && (
         <div className="grid gap-3 xl:col-span-3 sm:grid-cols-2">
-          <StatsTile label={tr(lang, 'dashboard.kpi.admin.totalUsers')} value={overview?.totalUsers} loading={loadingOverview} />
-          <StatsTile label={tr(lang, 'dashboard.kpi.admin.openComplaints')} value={ticketCounts.open} loading={loadingTickets} />
+          <StatsTile label={tr(lang, 'dashboard.kpi.admin.totalUsers')} value={totalUsers} loading={loadingUsers} />
+          <StatsTile label={tr(lang, 'dashboard.kpi.admin.pendingComplaints')} value={ticketGroups && pendingCount(ticketGroups)} loading={loadingTickets} />
         </div>
       )}
       
-      {isStaff && teamTickets && (
+      {isStaff && teamGroups && (
         <div className="grid gap-3 xl:col-span-3 sm:grid-cols-2 lg:grid-cols-4">
           <StatsTile
             label={tr(lang, 'dashboard.kpi.staff.myTickets')}
-            value={teamTickets.tickets.length}
+            value={teamTotal}
             loading={loadingTeamTickets}
           />
-          <StatsTile
-            label={tr(lang, 'dashboard.kpi.staff.open')}
-            value={teamTickets.tickets.filter(t => t.status === 'open').length}
-            loading={loadingTeamTickets}
-            tone="alt"
-          />
-          <StatsTile
-            label={tr(lang, 'dashboard.kpi.staff.assigned')}
-            value={teamTickets.tickets.filter(t => t.status === 'assigned').length}
-            loading={loadingTeamTickets}
-          />
-          <StatsTile
-            label={tr(lang, 'dashboard.kpi.staff.inProgress')}
-            value={teamTickets.tickets.filter(t => t.status === 'in_progress').length}
-            loading={loadingTeamTickets}
-          />
-          <StatsTile
-            label={tr(lang, 'dashboard.kpi.staff.completed')}
-            value={teamTickets.tickets.filter(t => t.status === 'resolved' || t.status === 'closed').length}
-            loading={loadingTeamTickets}
-            tone="alt"
-          />
+          {staffRows(teamGroups).map((row) => (
+            <StatsTile
+              key={row.key}
+              label={tr(lang, `dashboard.kpi.staff.${row.key}`)}
+              value={row.value}
+              loading={loadingTeamTickets}
+              tone={row.key === 'open' || row.key === 'completed' ? 'alt' : 'base'}
+            />
+          ))}
         </div>
       )}
 

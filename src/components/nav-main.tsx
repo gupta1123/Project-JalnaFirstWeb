@@ -21,6 +21,8 @@ export type NavItem = {
   titleKey: string;
   url: string;
   icon?: React.ComponentType<React.SVGProps<SVGSVGElement>>;
+  /** Custom active test; defaults to an exact match of `url`. */
+  match?: (pathname: string) => boolean;
   items?: Array<{
     titleKey: string;
     url: string;
@@ -88,7 +90,7 @@ export function NavMain({ items, lang }: { items: NavItem[]; lang: "en" | "hi" |
               <NavGroup key={item.titleKey} item={item} lang={lang} pathname={pathname} />
             ) : (
             <SidebarMenuItem key={item.titleKey}>
-              <SidebarMenuButton asChild isActive={pathname === item.url}>
+              <SidebarMenuButton asChild isActive={item.match ? item.match(pathname) : pathname === item.url}>
                 <Link href={item.url}>
                   {item.icon ? <item.icon className="size-4" /> : null}
                   <span>{tr(lang, item.titleKey)}</span>

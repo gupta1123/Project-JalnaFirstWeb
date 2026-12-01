@@ -14,6 +14,7 @@ import { useLanguage } from "@/components/LanguageProvider";
 import { tr, type Lang } from "@/lib/i18n";
 import { getCurrentUser, getAdminTeamStats, getCategories } from "@/lib/api";
 import type { AdminTeamStatsResponse, TicketStatusTotals, TeamMemberStat } from "@/lib/types";
+import { ALL_STATUSES, groupCounts, visibleGroups, type StatusGroup } from "@/lib/ticket-status";
 import { AlertCircle, BarChart3, RefreshCw, TrendingUp, Activity, CheckCircle2, FileText } from "lucide-react";
 import { 
   BarChart, 
@@ -42,10 +43,12 @@ const COLORS = {
   muted: "#e2e8f0"   // Slate-200
 };
 
-const STATUS_COLORS: Record<string, string> = {
+const STATUS_COLORS: Record<StatusGroup, string> = {
   open: COLORS.danger,
   assigned: COLORS.purple,
   in_progress: COLORS.warning,
+  reopened: COLORS.primary,
+  waiting: COLORS.gray,
   resolved: COLORS.success,
   closed: COLORS.dark,
 };
@@ -67,28 +70,6 @@ const createDefaultDateRange = (): DateRangeState => {
   };
 };
 
-const STATUS_KEYS = ["open", "assigned", "in_progress", "resolved", "closed"] as const;
-type StatusKey = typeof STATUS_KEYS[number];
-type StatusSummary = Record<StatusKey, number>;
-
-const TICKET_TOTAL_FIELDS: Array<keyof TicketStatusTotals> = [
-  "open",
-  "assigned",
-  "in_progress",
-  "pending_user",
-  "pending_admin",
-  "resolved",
-  "closed",
-];
-
-const createStatusSummary = (): StatusSummary => {
-  const summary = {} as StatusSummary;
-  STATUS_KEYS.forEach((key) => {
-    summary[key] = 0;
-  });
-  return summary;
-};
-
 const createTicketTotals = (): TicketStatusTotals => ({
   open: 0,
   assigned: 0,
@@ -97,12 +78,16 @@ const createTicketTotals = (): TicketStatusTotals => ({
   pending_admin: 0,
   resolved: 0,
   closed: 0,
+  reopened_assigned: 0,
+  reopened_in_progress: 0,
+  reopened_resolved: 0,
   total: 0,
 });
 
 const aggregateTeamTotals = (teams: AdminTeamStatsResponse["teams"]): TicketStatusTotals => {
   return teams.reduce((acc, entry) => {
-    TICKET_TOTAL_FIELDS.forEach((field) => {
+    ALL_STATUSES.forEach((status) => {
+      const field = status as keyof TicketStatusTotals;
       acc[field] = (acc[field] || 0) + (entry.teamStats[field] || 0);
     });
     acc.total += entry.teamStats.total || 0;
@@ -186,13 +171,15 @@ export default function ReportsPage() {
         : createTicketTotals();
 
     const total = totals.total || 0;
-    const resolved = (totals.resolved || 0) + (totals.closed || 0);
+    const totalGroups = groupCounts(totals);
+    const resolved = totalGroups.resolved + totalGroups.closed;
+    const statusKeys = visibleGroups(totalGroups);
     const inProgress = totals.in_progress || 0;
 
     // Chart Data: Status Distribution (Donut)
-    const pieData = STATUS_KEYS.map(key => ({
+    const pieData = statusKeys.map(key => ({
       name: tr(lang, `reports.status.${key}`),
-      value: totals[key as keyof TicketStatusTotals] || 0,
+      value: totalGroups[key],
       color: STATUS_COLORS[key]
     })).filter(item => item.value > 0);
 
@@ -205,35 +192,23 @@ export default function ReportsPage() {
       barData = filteredTeams
         .map(t => ({
           name: t.team.name,
-          open: t.teamStats.open || 0,
-          assigned: t.teamStats.assigned || 0,
-          in_progress: t.teamStats.in_progress || 0,
-          resolved: t.teamStats.resolved || 0,
-          closed: t.teamStats.closed || 0,
+          ...groupCounts(t.teamStats),
           total: t.teamStats.total || 0
         }))
         .sort((a, b) => b.total - a.total)
         .slice(0, 6); // Top teams
     } else {
-      // Calculate Unassigned Tickets
-      const memberTotals = membersList.reduce<StatusSummary>((acc, m) => {
-        STATUS_KEYS.forEach((key) => {
-          acc[key] += m.stats[key] || 0;
-        });
-        return acc;
-      }, createStatusSummary());
-
-      const unassignedStats = STATUS_KEYS.reduce<StatusSummary>((acc, key) => {
-        acc[key] = Math.max(0, (totals[key] || 0) - (memberTotals[key] || 0));
-        return acc;
-      }, createStatusSummary());
-
-      const hasUnassigned = Object.values(unassignedStats).some((value) => value > 0);
+      // Unassigned: whatever the team holds that no member does, status by status
+      const unassignedStats = createTicketTotals();
+      ALL_STATUSES.forEach((status) => {
+        const field = status as keyof TicketStatusTotals;
+        const held = membersList.reduce((sum, m) => sum + (m.stats[field] || 0), 0);
+        unassignedStats[field] = Math.max(0, (totals[field] || 0) - held);
+        unassignedStats.total += unassignedStats[field] || 0;
+      });
 
       // If there are unassigned tickets, add a virtual member to the list
-      if (hasUnassigned) {
-        // Create a copy to avoid mutating state directly if it came from SWR cache (though we are in useMemo)
-        const unassignedTotal = Object.values(unassignedStats).reduce((sum, value) => sum + value, 0);
+      if (unassignedStats.total > 0) {
         membersList = [
           ...membersList,
           {
@@ -245,16 +220,7 @@ export default function ReportsPage() {
               role: "system",
               fullName: unassignedLabel
             },
-            stats: {
-              open: unassignedStats.open,
-              assigned: unassignedStats.assigned,
-              in_progress: unassignedStats.in_progress,
-              pending_user: 0,
-              pending_admin: 0,
-              resolved: unassignedStats.resolved,
-              closed: unassignedStats.closed,
-              total: unassignedTotal
-            }
+            stats: unassignedStats
           }
         ];
       }
@@ -269,11 +235,7 @@ export default function ReportsPage() {
                : ([m.member.firstName, m.member.lastName].filter(Boolean).join(" ") || fallbackName);
            return {
              name: name,
-             open: m.stats.open || 0,
-             assigned: m.stats.assigned || 0,
-             in_progress: m.stats.in_progress || 0,
-             resolved: m.stats.resolved || 0,
-             closed: m.stats.closed || 0,
+             ...groupCounts(m.stats),
              total: m.stats.total || 0
            };
         })
@@ -304,6 +266,7 @@ export default function ReportsPage() {
       inProgress,
       pieData,
       barData,
+      statusKeys,
       members: sortedMembers,
       isSingleTeam: Boolean(activeTeam),
     };
@@ -416,6 +379,10 @@ export default function ReportsPage() {
 
       {loadingStats || !selectedData ? (
         <ReportsLoadingState />
+      ) : statsError && !statsData ? (
+        <Card>
+          <CardContent className="py-6 text-sm text-muted-foreground">{tr(lang, "reports.couldNotLoad")}</CardContent>
+        </Card>
       ) : (
         <>
           {/* Key Metrics Cards */}
@@ -542,9 +509,9 @@ export default function ReportsPage() {
                               cursor={{fill: 'transparent'}}
                               contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
                            />
-                           <Legend verticalAlign="top" align="right" iconType="circle" iconSize={8} height={STATUS_KEYS.length * 12} />
+                           <Legend verticalAlign="top" align="right" iconType="circle" iconSize={8} height={selectedData.statusKeys.length * 12} />
                            
-                           {STATUS_KEYS.map((statusKey) => (
+                           {selectedData.statusKeys.map((statusKey) => (
                              <Bar 
                                key={statusKey}
                                dataKey={statusKey} 
@@ -582,7 +549,7 @@ export default function ReportsPage() {
                           <TableHead className="min-w-[150px]">
                             {selectedData.isSingleTeam ? tr(lang, "reports.table.member") : tr(lang, "reports.teamLabel")}
                           </TableHead>
-                          {STATUS_KEYS.map((key) => (
+                          {selectedData.statusKeys.map((key) => (
                             <TableHead key={key} className="text-right capitalize whitespace-nowrap">
                               {tr(lang, `reports.status.${key}`)}
                             </TableHead>
@@ -603,9 +570,9 @@ export default function ReportsPage() {
                                   {m.member.isLeader && <Badge variant="outline" className="ml-2 text-[10px]">{tr(lang, "reports.teamLead")}</Badge>}
                                   {isUnassigned && <Badge variant="secondary" className="ml-2 text-[10px]">{tr(lang, "reports.table.systemBadge")}</Badge>}
                                 </TableCell>
-                                {STATUS_KEYS.map((key) => (
+                                {selectedData.statusKeys.map((key) => (
                                   <TableCell key={key} className="text-right text-muted-foreground">
-                                    {m.stats[key] || 0}
+                                    {groupCounts(m.stats)[key]}
                                   </TableCell>
                                 ))}
                                 <TableCell className="text-right font-bold">{m.stats.total}</TableCell>
@@ -616,9 +583,9 @@ export default function ReportsPage() {
                           sortedTeamsForTable.map((t) => (
                             <TableRow key={t.team.id}>
                               <TableCell className="font-medium">{t.team.name}</TableCell>
-                              {STATUS_KEYS.map((key) => (
+                              {selectedData.statusKeys.map((key) => (
                                 <TableCell key={key} className="text-right text-muted-foreground">
-                                  {t.teamStats[key] || 0}
+                                  {groupCounts(t.teamStats)[key]}
                                 </TableCell>
                               ))}
                               <TableCell className="text-right font-bold">{t.teamStats.total}</TableCell>

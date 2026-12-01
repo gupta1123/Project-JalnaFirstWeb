@@ -6,7 +6,6 @@ import useSWR from "swr";
 import {
   CalendarDays,
   ClipboardList,
-  ExternalLink,
   History,
   LayoutDashboard,
   MapPin,
@@ -327,12 +326,6 @@ function EventHero({
         )}
 
         <div className="flex items-center gap-1">
-          <Button size="sm" variant="outline" asChild>
-            <Link href="/sports-fest">
-              <ExternalLink className="size-4" />
-              {t("hero.publicSite")}
-            </Link>
-          </Button>
           <Button
             size="icon"
             variant="ghost"

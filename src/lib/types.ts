@@ -264,6 +264,9 @@ export type TicketStatusTotals = {
   pending_admin: number;
   resolved: number;
   closed: number;
+  reopened_assigned?: number;
+  reopened_in_progress?: number;
+  reopened_resolved?: number;
   total: number;
 };
 

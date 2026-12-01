@@ -35,6 +35,8 @@ const STATUS_VALUES = [
   "reopened_assigned",
   "reopened_in_progress",
   "reopened_resolved",
+  "pending_user",
+  "pending_admin",
 ] as const;
 const PRIORITY_VALUES = ["low", "medium", "high", "urgent"] as const;
 
@@ -103,6 +105,8 @@ export default function ComplaintsPage() {
       "reopened_assigned",
       "reopened_in_progress",
       "reopened_resolved",
+      "pending_user",
+      "pending_admin",
     ]);
     const p: Record<string, string | number> = { page, limit, sortBy: "createdAt", sortOrder: "desc" };
     if (search && search.trim()) p.search = search.trim();
@@ -158,6 +162,8 @@ export default function ComplaintsPage() {
       'reopened_assigned': 'reopenedAssigned',
       'reopened_in_progress': 'reopenedInProgress',
       'reopened_resolved': 'reopenedResolved',
+      'pending_user': 'pendingUser',
+      'pending_admin': 'pendingAdmin',
     };
     return statusMap[status] || status;
   };

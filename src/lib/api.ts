@@ -566,6 +566,8 @@ export async function getTeamTicketsMinimal(params?: {
 }) {
   const res = await api.get("/api/tickets/team/minimal", { params });
   return res.data as {
+    /** Counts by status over every matching ticket, not only this page. */
+    statusCounts?: Record<string, number>;
     tickets: Array<{
       id: string;
       ticketNumber?: string;
@@ -741,6 +743,7 @@ export async function getTicketCategories() {
 
 export type TicketStats = {
   overall?: { total?: number; open?: number; inProgress?: number; resolved?: number; closed?: number };
+  byStatus?: Array<{ _id: string; count: number }>;
   byCategory?: Array<{ _id: string; count: number }>;
   byPriority?: Array<{ _id: string; count: number }>;
 };
