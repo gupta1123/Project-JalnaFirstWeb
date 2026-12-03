@@ -35,4 +35,4 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
-Sports Fest participant registration and organizer administration are available at `/sports-fest` and `/events` (organizer workspace, shown as "Events"). See [the integration notes](docs/CARNIVAL_WEB.md) for API configuration, supported workflows, backend limitations, and local verification.
+The Sports Event registration and organizer application is maintained separately in [jalna-first-sports-event](https://github.com/gupta1123/jalna-first-sports-event).

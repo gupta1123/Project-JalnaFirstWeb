@@ -9,12 +9,6 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "images.unsplash.com" },
     ],
   },
-  async redirects() {
-    return [
-      { source: "/sports-fest-admin", destination: "/events", permanent: false },
-      { source: "/sports-fest-admin/:path*", destination: "/events/:path*", permanent: false },
-    ];
-  },
   async headers() {
     return [
       {

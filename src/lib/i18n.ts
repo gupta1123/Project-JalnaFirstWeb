@@ -6,12 +6,6 @@ type Messages = Record<string, string>;
 
 const messages: Record<Lang, Messages> = {
   en: {
-    "sidebar.nav.sportsFest": "Sports Fest",
-    "sidebar.nav.participantPortal": "Participant Portal",
-    "sidebar.nav.organizerDesk": "Organizer Desk",
-    "sidebar.nav.events": "Events",
-    "topbar.events.title": "Organizer Desk",
-    "topbar.events.subtitle": "Registrations, eligibility and competition",
     // Shared
     "lang.en": "English",
     "lang.hi": "Hindi",
@@ -959,12 +953,6 @@ const messages: Record<Lang, Messages> = {
     "reports.areaStats.allInArea": "All teams in this area",
   },
   hi: {
-    "sidebar.nav.sportsFest": "खेल महोत्सव",
-    "sidebar.nav.participantPortal": "प्रतिभागी पोर्टल",
-    "sidebar.nav.organizerDesk": "आयोजक डेस्क",
-    "sidebar.nav.events": "कार्यक्रम",
-    "topbar.events.title": "आयोजक डेस्क",
-    "topbar.events.subtitle": "पंजीकरण, पात्रता और प्रतियोगिता",
     // Shared
     "lang.en": "अंग्रेज़ी",
     "lang.hi": "हिन्दी",
@@ -1912,12 +1900,6 @@ const messages: Record<Lang, Messages> = {
     "reports.areaStats.allInArea": "इस क्षेत्र की सभी टीमें",
   },
   mr: {
-    "sidebar.nav.sportsFest": "क्रीडा महोत्सव",
-    "sidebar.nav.participantPortal": "सहभागी पोर्टल",
-    "sidebar.nav.organizerDesk": "आयोजक डेस्क",
-    "sidebar.nav.events": "कार्यक्रम",
-    "topbar.events.title": "आयोजक डेस्क",
-    "topbar.events.subtitle": "नोंदणी, पात्रता आणि स्पर्धा",
     // Shared
     "lang.en": "इंग्रजी",
     "lang.hi": "हिंदी",

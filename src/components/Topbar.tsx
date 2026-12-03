@@ -58,20 +58,6 @@ export function Topbar() {
 }
 
 function getTopbarHeading(path: string) {
-  if (path.startsWith("/sports-fest"))
-    return {
-      title: "Participant Portal",
-      subtitle: "Explore sports, register and track your entry",
-      titleKey: "sidebar.nav.participantPortal",
-      subtitleKey: undefined,
-    };
-  if (path.startsWith("/events"))
-    return {
-      title: "Events",
-      subtitle: "Registrations, eligibility and competition",
-      titleKey: "topbar.events.title",
-      subtitleKey: "topbar.events.subtitle",
-    };
   if (path.startsWith("/dashboard"))
     return {
       title: "Dashboard",
